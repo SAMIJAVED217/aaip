@@ -35,9 +35,9 @@ docker compose up --build
 ```
 
 The backend applies migrations on start and, with `AAIP_SEED_DEMO=true`, loads the fictional scenario.
-*Note: the compose file was validated (`docker compose config`) but the images could not be built in the
-environment this MVP was developed in (Docker Hub was not reachable). CI includes a job that builds and smoke-tests
-them. The local path below was verified from a clean copy of the repository.*
+*Note: the images couldn't be built in the environment this MVP was developed in (Docker Hub was blocked there), but
+CI builds and smoke-tests both images on every push and currently passes. The local path below was also verified
+from a clean copy of the repository.*
 
 ## Local development (verified)
 

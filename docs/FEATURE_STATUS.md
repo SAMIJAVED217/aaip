@@ -24,14 +24,14 @@ README exactly.
 | Production dependency audit | `npm audit --omit=dev` | 0 vulnerabilities |
 | Browser journey (12 steps + auth + audit) | `npx playwright test` against `npm start` + `uvicorn` | **14 passed**, 0 failed |
 | API smoke script (all routers, multi-role) | development script (not in the repo), fresh seed | 0 failures |
-| Docker images | `docker compose up --build` | **Not verified**: Docker Hub blocked in the dev environment; `docker compose config` validates |
-| CI workflow | `.github/workflows/ci.yml` (backend, frontend, docker, e2e jobs) | **Not run**: no remote repository yet |
+| Docker images | `docker compose up --build` | **Passed in CI** (not buildable in the dev sandbox itself — Docker Hub was blocked there; `docker compose config` validated locally) |
+| CI workflow | `.github/workflows/ci.yml` (backend, frontend, docker, e2e jobs) | **Passed.** All 4 jobs green on `samijaved217/aaip`, main branch, 13 Oct 2026 |
 
 ## Acceptance checklist (brief §13)
 
 | # | Criterion | Result | Evidence |
 |---|---|---|---|
-| 1 | Installs using documented commands | **Passed** (local path) / **Not verified** (Docker path) | Clean-copy install above; Docker see §Verification run |
+| 1 | Installs using documented commands | **Passed** (local and Docker paths) | Clean-copy install above; Docker build verified via CI (see §Verification run) |
 | 2 | Frontend and backend start successfully | **Passed** | `uvicorn` health `ok`, `npm start` serves `/login` and proxies `/api/health` (200) |
 | 3 | Database migrations run successfully | **Passed** | Fresh DB upgrade; `conftest.py` downgrade→upgrade every test session |
 | 4 | Fictional seed data loads correctly | **Passed** | Seed command; `test_seeded_mission_states`, `test_seeded_final_report` |
@@ -55,9 +55,10 @@ README exactly.
 | 22 | No falsely represented live data | **Passed** | `test_no_unlabelled_synthetic_data` (sources, observations, telemetry flagged; flags reach the client); every page shows the SIMULATED badge for the demo org; planner and simulation carry "SIMULATION ONLY" |
 | 23 | No major non-functional controls in the demonstrated workflow | **Passed** | E2E drives every control in the 12 steps; static check of all 102 buttons in `frontend/src` found none without a handler and no `href="#"` links. Unbuilt features (video, S3, SSO) are absent from the UI rather than shown disabled |
 
-**Result: 22 of 23 criteria Passed in full; criterion 1 Passed for the documented local path and is Not verified for
-Docker. Nothing Failed.** Passing these criteria means the MVP works as specified on fictional data. It does not mean
-the product is validated for real-world operations (see [LIMITATIONS_AND_SECURITY.md](LIMITATIONS_AND_SECURITY.md)).
+**Result: 23 of 23 criteria Passed. Nothing Failed.** Passing these criteria means the MVP works as specified on
+fictional data, in both the local and Docker setups. It does not mean the product is validated for real-world
+operations — accuracy on real imagery is unmeasured, and the commercial assumptions in
+[BUSINESS_PLAN.md](BUSINESS_PLAN.md) are untested (see [LIMITATIONS_AND_SECURITY.md](LIMITATIONS_AND_SECURITY.md)).
 
 ## Feature status
 
@@ -113,7 +114,7 @@ the product is validated for real-world operations (see [LIMITATIONS_AND_SECURIT
 | SSO, MFA, password reset, account lockout | Not implemented | Required before handling customer data |
 | S3 object storage | Not implemented | Extension point raises a clear error |
 | Email/SMS notifications, billing, Korean UI, offline/mobile app | Not implemented | |
-| Docker images / compose stack | **Not verified** | CI `docker` job builds and smoke-tests them |
+| Docker images / compose stack | Working | Built and smoke-tested by the CI `docker` job (all 4 CI jobs green on 13 Oct 2026) |
 
 ## Test inventory
 

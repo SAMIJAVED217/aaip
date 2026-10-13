@@ -80,8 +80,8 @@ example lives in `app/seed/scenario.py:ensure_roles` (roles/permissions) — cre
 ## Verification status
 
 The local (non-Docker) path was executed end to end from a clean copy of the repository (fresh virtualenv, `npm ci`,
-new database, migrations, seed, backend test suite, 14 browser tests). `docker compose config` validates the compose
-file, but the images were **not built** in the development environment because Docker Hub was blocked by its network
-policy. `.github/workflows/ci.yml` therefore includes a `docker` job that builds both images and checks that the stack
-comes up healthy, plus an `e2e` job; **CI has not been run yet** — push to a GitHub repository and confirm all four
-jobs pass before relying on the images.
+new database, migrations, seed, backend test suite, 14 browser tests). The images could not be built in the
+development sandbox itself because Docker Hub was blocked by its network policy, so `.github/workflows/ci.yml`
+includes a `docker` job that builds both images and checks the stack comes up healthy. That job has since run in CI
+on GitHub (`samijaved217/aaip`) and passed, along with the other three jobs (backend, frontend, e2e) — confirming the
+Docker path works, not only the local one.
