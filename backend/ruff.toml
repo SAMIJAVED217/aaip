@@ -1,0 +1,22 @@
+line-length = 120
+target-version = "py312"
+extend-exclude = ["alembic/versions"]
+
+[lint]
+select = ["E", "F", "W", "B", "I", "UP", "S"]
+ignore = [
+  "E501",   # long lines are allowed in data-heavy code (seed text, SQL expressions)
+  "B008",   # FastAPI dependency injection uses calls in defaults by design
+  "S101",   # assert is fine in tests
+  "S311",   # random is used only for synthetic demo data, never for security
+  "UP017",
+  "UP046",  # pydantic generic models read better with Generic[T]
+]
+
+[lint.per-file-ignores]
+"tests/*" = ["S", "E402", "B"]
+"app/seed/*" = ["E741", "S"]
+
+[lint.isort]
+known-third-party = ["alembic"]
+known-first-party = ["app"]

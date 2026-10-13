@@ -1,0 +1,13 @@
+# Keep host builds out of the image: node_modules built on glibc would overwrite the
+# Alpine (musl) dependencies installed in the deps stage and break native binaries.
+node_modules
+.next
+out
+test-results
+playwright-report
+blob-report
+*.tsbuildinfo
+.env
+.env.*
+Dockerfile
+.dockerignore
