@@ -1,10 +1,11 @@
 # Aegis Aerial Intelligence Platform (AAIP) — MVP
 
-A working, full-stack prototype of a geospatial aerial-intelligence platform for **authorised infrastructure
-inspection, environmental monitoring, emergency-response support and protective monitoring of an operator's own
-facilities**. It unifies drone, camera, sensor and weather data into one operational picture, plans missions with a
-transparent simulator, detects visual change between inspections, raises explainable risk indicators, and produces
-traceable intelligence reports — with humans approving every consequential decision.
+AAIP is a working prototype for monitoring critical sites, from solar fields and sea walls to ports, borders and
+defence facilities. It compares possible drone routes, finds what changed between flights and builds an evidence
+report. A person approves every mission and reviews every finding.
+
+It is for authorised operators watching over their own sites. It does not identify or track people, choose targets,
+support weapons or control aircraft; see [Use boundaries](#use-boundaries).
 
 > **Everything in the demo is fictional and synthetic.** "Calder Point Coastal Power & Utilities Station" does not
 > exist; it is placed at 30°N 140°W in open ocean. No real aircraft, camera or external service is connected, and no
