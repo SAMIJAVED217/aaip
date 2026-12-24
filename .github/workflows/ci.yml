@@ -74,7 +74,7 @@ jobs:
 
   e2e:
     needs: [backend, frontend]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Playwright 1.56 cannot install its browser packages on 26.04
     services:
       postgres:
         image: postgis/postgis:16-3.4
