@@ -118,7 +118,7 @@ for (const [scenario, hint] of [["busy", "one car per place"], ["town", "weighin
     await expect(page.getByTestId("lab-scenery")).toBeVisible();
     await expect(page.getByTestId("lab-post")).toHaveCount(scenario === "observe" ? 12 : 0);
     await page.getByRole("slider", { name: "Time in the plan" }).press("End");
-    if (scenario === "site") expect(await page.getByTestId("lane-flown").count()).toBeGreaterThan(8);
+    if (scenario === "site") await expect.poll(() => page.getByTestId("lane-flown").count()).toBeGreaterThan(8);
     if (scenario === "observe") {
       await expect(page.getByTestId("observed")).toHaveText(/^(9\d|100)/);
     }

@@ -20,12 +20,16 @@ export type SolverEvent = {
 type JobView<R> = { id: string; status: "running" | "done" | "failed"; events: SolverEvent[]; next: number; error: string | null; result: R | null };
 type Job<R> = { status: "starting" | "running" | "done" | "failed"; events: SolverEvent[]; error: string | null; result: R | null };
 
+/** The replay of a whole run takes about this long at most, however many steps it has and however slowly they are drawn. */
+const REPLAY_MS = 9000;
+
 /** Starts a solver job and follows it. `shown` replays events slowly enough to watch; the solver itself is faster. */
 export function useSolverJob<R>(url: string) {
   const [job, setJob] = useState<Job<R> | null>(null);
   const [replayed, setShown] = useState(0);
   const [skipped, setSkipped] = useState(false);
   const run = useRef(0);
+  const last = useRef<number | null>(null); // when the last step was shown; null while there is nothing to show
   useEffect(() => () => { run.current += 1; }, []);
 
   const start = useCallback(async (body: unknown) => {
@@ -54,8 +58,14 @@ export function useSolverJob<R>(url: string) {
   const total = job?.events.length ?? 0;
   const shown = skipped ? total : replayed;
   useEffect(() => {
-    if (shown >= total) return;
-    const t = setTimeout(() => setShown((s) => s + 1), Math.min(450, Math.max(60, 9000 / (total - shown))));
+    if (shown >= total) { last.current = null; return; }
+    last.current ??= performance.now();
+    const step = Math.min(450, REPLAY_MS / total);
+    const t = setTimeout(() => {
+      const now = performance.now(), due = Math.max(1, Math.floor((now - last.current!) / step)); // more than one if drawing was slow
+      last.current = now;
+      setShown((s) => Math.min(total, s + due));
+    }, Math.max(60, step));
     return () => clearTimeout(t);
   }, [shown, total]);
 
