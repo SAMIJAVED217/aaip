@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from fastapi import Depends, Request
+from fastapi import Depends, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -56,6 +56,16 @@ def owned(db: Session, model, obj_id: str, user: User, label: str | None = None)
     if obj is None or getattr(obj, "org_id", None) != user.org_id:
         raise ApiError(404, "not_found", f"{label or model.__name__} '{obj_id}' not found")
     return obj
+
+
+def picture_response(request: Request, tag: str, load: Callable[[], bytes], media_type: str) -> Response:
+    """Send a picture that the browser may keep but must re-check, so replaced pictures and
+    another organisation's pictures are never shown from its cache."""
+    etag = f'"{tag}"'
+    headers = {"Cache-Control": "private, no-cache", "ETag": etag, "X-Content-Type-Options": "nosniff"}
+    if request.headers.get("if-none-match", "").removeprefix("W/") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(load(), media_type=media_type, headers=headers)
 
 
 def rate_limit(key_fn: Callable[[Request, User | None], str], limit: int, window_s: float):

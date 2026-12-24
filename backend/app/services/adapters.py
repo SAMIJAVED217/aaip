@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.models import AircraftProfile, DataSource, Mission, MissionRoute, TelemetryReading
 from app.services.geo import point
-from app.services.missions import simulation_state
+from app.services.missions import simulated_aircraft, simulation_state
 
 
 @dataclass
@@ -197,16 +197,23 @@ class SimDroneTelemetry(BaseAdapter):
 
     def poll(self, db, src, now):
         n = 0
+        flying = db.scalars(
+            select(Mission).where(Mission.org_id == src.org_id, Mission.status == "Simulated In Progress")
+        ).all()
+        routes = {m.id: db.get(MissionRoute, m.selected_route_id) for m in flying if m.selected_route_id}
         for ac in db.scalars(select(AircraftProfile).where(AircraftProfile.telemetry_source_id == src.id)):
-            mission = db.scalars(
-                select(Mission).where(Mission.aircraft_id == ac.id, Mission.status == "Simulated In Progress")
-            ).first()
+            mission = next(
+                (m for m in flying if m.org_id == ac.org_id and ac.id in simulated_aircraft(m, routes.get(m.id))), None
+            )
             dock = ac.dock_location or {}
             values = {"callsign": ac.callsign, "state": "docked", "battery_pct": 100.0, "alt_m": 0, "speed_mps": 0}
             lat, lon = dock.get("lat"), dock.get("lon")
             if mission and mission.selected_route_id:
                 route = db.get(MissionRoute, mission.selected_route_id)
                 st = simulation_state(mission, route, now)
+                mine = next((d for d in st.get("drones", []) if d["aircraft_id"] == ac.id), None)
+                if mine:
+                    st = {**st, "position": mine["position"], "battery_pct": mine["battery_pct"]}
                 if st.get("position"):
                     lat, lon = st["position"]["lat"], st["position"]["lon"]
                     values.update(
@@ -215,7 +222,7 @@ class SimDroneTelemetry(BaseAdapter):
                             "mission_id": mission.id,
                             "progress": st["progress"],
                             "battery_pct": st["battery_pct"],
-                            "alt_m": route.metrics.get("altitude_m", 60),
+                            "alt_m": mine["alt_m"] if mine else route.metrics.get("altitude_m", 60),
                             "speed_mps": ac.cruise_speed_mps if not st["finished"] else 0,
                         }
                     )
@@ -252,6 +259,22 @@ class ManualEntry(BaseAdapter):
         return 0
 
 
+class DevicePush(BaseAdapter):
+    info = AdapterInfo(
+        "device_push",
+        "Real device or feed (sends data to AAIP)",
+        False,
+        "push",
+        "The device posts readings or camera frames using its own key, or a CSV file is imported.",
+    )
+
+    def due(self, src, now):
+        return False
+
+    def poll(self, db, src, now):
+        raise RuntimeError("This source sends data itself; there is nothing to poll")
+
+
 class NotConfigured(BaseAdapter):
     info = AdapterInfo(
         "unconfigured_provider",
@@ -280,6 +303,7 @@ REGISTRY: dict[str, BaseAdapter] = {
         SimHeartbeat(),
         StaticDataset(),
         ManualEntry(),
+        DevicePush(),
         NotConfigured(),
     ]
 }
@@ -292,6 +316,12 @@ def poll_source(db: Session, src: DataSource, now: datetime, force: bool = False
         return {"ok": False, "error": src.last_error}
     if src.config_status != "configured":
         return {"ok": False, "error": f"Source is {src.config_status}"}
+    if isinstance(adapter, DevicePush):  # must not touch the source's health
+        return (
+            {"ok": False, "error": "This source sends data itself; there is nothing to poll"}
+            if force
+            else {"ok": True, "skipped": True}
+        )
     if not force and not adapter.due(src, now):
         return {"ok": True, "skipped": True}
     src.last_attempt_at = now

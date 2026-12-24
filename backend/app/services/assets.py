@@ -13,7 +13,14 @@ from app.models import EvidenceAsset, new_id
 from app.services.geo import point
 from app.services.storage import get_storage, sha256
 
-ALLOWED_FORMATS = {"PNG": "image/png", "JPEG": "image/jpeg", "TIFF": "image/tiff", "WEBP": "image/webp"}
+# MPO is a JPEG with extra embedded pictures; many drones and phones write it as .jpg
+ALLOWED_FORMATS = {
+    "PNG": "image/png",
+    "JPEG": "image/jpeg",
+    "MPO": "image/jpeg",
+    "TIFF": "image/tiff",
+    "WEBP": "image/webp",
+}
 EXT = {"image/png": "png", "image/jpeg": "jpg", "image/tiff": "tif", "image/webp": "webp"}
 
 
@@ -55,6 +62,8 @@ def store_image(
     data_source_id: str | None = None,
     area_id: str | None = None,
     geo: dict | None = None,
+    position: dict | None = None,
+    capture_meta: dict | None = None,
     tags: list[str] | None = None,
     is_synthetic: bool = False,
     uploaded_by: str | None = None,
@@ -67,6 +76,8 @@ def store_image(
     loc = None
     if geo:
         loc = point((geo["north"] + geo["south"]) / 2, (geo["east"] + geo["west"]) / 2)
+    elif position:
+        loc = point(position["lat"], position["lon"])
     asset = EvidenceAsset(
         id=aid,
         org_id=org_id,
@@ -84,6 +95,7 @@ def store_image(
         area_id=area_id,
         location=loc,
         geo=geo,
+        capture_meta=capture_meta,
         tags=tags or [],
         is_synthetic=is_synthetic,
         uploaded_by=uploaded_by,

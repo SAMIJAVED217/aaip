@@ -235,13 +235,17 @@ def _h_compare_routes(ctx: Context, a: Answer):
         a.lines.append(f"{m.id} has no computed routes yet. Run the planning simulator first.")
         return
     a.lines.append(f"Candidate routes for {m.id} ({m.name}) — SIMULATION, not certified flight plans:")
+
+    def band(r):
+        return f"wind band {r}" if r else "no wind band"
+
     for r in m.routes:
         mt = r.metrics
         flag = "RECOMMENDED" if r.recommended else ("feasible" if r.feasible else "NOT feasible")
         a.lines.append(
             f"• {r.name} {a.cite('route', r.id, r.name)}: {mt.get('duration_min')} min "
-            f"(wind band {mt.get('duration_range_min')}), battery {mt.get('battery_used_pct')}% "
-            f"(band {mt.get('battery_range_pct')}), coverage {mt.get('coverage_pct')}% — {flag}"
+            f"({band(mt.get('duration_range_min'))}), battery {mt.get('battery_used_pct')}% "
+            f"({band(mt.get('battery_range_pct'))}), coverage {mt.get('coverage_pct')}% — {flag}"
         )
         for w in r.warnings[:2]:
             a.lines.append(f"    ⚠ {w}")
@@ -263,12 +267,22 @@ def _h_battery(ctx: Context, a: Answer):
     a.cite("mission", ctx.mission.id, ctx.mission.name)
     a.cite("route", r.id, r.name)
     a.cite("aircraft", ac.id, ac.name)
+    if mt.get("team"):
+        for d in mt["team"]["drones"]:
+            a.lines.append(f"• {d['callsign']}: {d['battery_used_pct']}% used, {d['airborne_min']} min in the air.")
+        a.lines.append(f"Required reserve for every drone: {mt['reserve_required_pct']:.0f}%.")
+        a.assumptions.extend(r.assumptions)
+        a.uncertainty.append(
+            "No wind band, temperature or battery ageing is modelled; aircraft profiles are synthetic."
+        )
+        return
     a.lines.append(
         f"Battery estimate for {r.name}: {mt['battery_used_pct']}% used ({mt['energy_wh']} Wh of "
         f"{ac.battery_capacity_wh:.0f} Wh), leaving {mt['battery_remaining_pct']}% vs required reserve "
         f"{mt['reserve_required_pct']:.0f}% → {'OK' if mt['reserve_ok'] else 'RESERVE BREACHED'}."
     )
-    a.lines.append(f"Range with wind −2/+3 m/s: {mt['battery_range_pct'][0]}–{mt['battery_range_pct'][1]}%.")
+    if mt.get("battery_range_pct"):
+        a.lines.append(f"Range with wind −2/+3 m/s: {mt['battery_range_pct'][0]}–{mt['battery_range_pct'][1]}%.")
     a.lines.append(
         "Method: energy = cruise time × cruise power × wind factor + (climb/descent + turn time) × hover power."
     )

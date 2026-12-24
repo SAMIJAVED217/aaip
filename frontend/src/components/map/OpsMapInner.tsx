@@ -36,7 +36,7 @@ function FitTo({ bounds, focus }: { bounds?: L.LatLngBoundsExpression; focus?: s
     // the container may still be resizing (dynamic import, flex layout) — measure first, then fit
     const fit = () => {
       map.invalidateSize();
-      map.fitBounds(bounds, { padding: [12, 12], maxZoom: 17 });
+      map.fitBounds(bounds, { padding: [12, 12], maxZoom: 19 });
     };
     fit();
     const t = setTimeout(fit, 150);
@@ -61,17 +61,28 @@ function sourceIcon(type: string, status: string, selected: boolean) {
   });
 }
 
+const plain = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function vehicleIcon(name: string, color: string) {
+  return L.divIcon({
+    className: "",
+    html: `<div class="drone-icon" style="border-color:${color};color:${color}">${plain(name.replace(/^.*-(?=.)/, ""))}</div>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+  });
+}
+
 function droneIcon(callsign: string, flying: boolean) {
   return L.divIcon({
     className: "",
-    html: `<div class="drone-icon${flying ? " flying" : ""}">${callsign.replace("UAV-", "")}</div>`,
+    html: `<div class="drone-icon${flying ? " flying" : ""}">${plain(callsign.replace("UAV-", ""))}</div>`,
     iconSize: [26, 26],
     iconAnchor: [13, 13],
   });
 }
 
 export default function OpsMapInner({
-  config, data, layers, selected, onSelect, height = 520, focusPolygon, routes, gaps, simPosition, className,
+  config, data, layers, selected, onSelect, height = 520, focusPolygon, routes, gaps, simPosition, vehicles, dots, dotColor, className,
 }: {
   config: MapConfig;
   data?: MapData;
@@ -83,19 +94,29 @@ export default function OpsMapInner({
   routes?: { id: string; coords: number[][][]; color: string; dashed?: boolean; label?: string; weight?: number }[];
   gaps?: number[][][][];
   simPosition?: { lat: number; lon: number; label?: string } | null;
+  /** Simulated drones of one team, each in its own colour. */
+  vehicles?: { id: string; lat: number; lon: number; color: string; note?: string }[];
+  dots?: { lat: number; lon: number }[];
+  dotColor?: string;
   className?: string;
 }) {
   const b = config.basemap_bounds;
   const imageBounds = useMemo<L.LatLngBoundsExpression | undefined>(
     () => (b ? [[b.south, b.west], [b.north, b.east]] : undefined), [b]);
+  // Without a basemap, open on the monitored areas. A string key keeps the view still when data refreshes.
+  const areaPoints = b ? [] : (data?.areas ?? []).flatMap((a) => a.boundary.coordinates[0]);
+  const areaKey = areaPoints.length ? JSON.stringify([
+    [Math.min(...areaPoints.map((c) => c[1])), Math.min(...areaPoints.map((c) => c[0]))],
+    [Math.max(...areaPoints.map((c) => c[1])), Math.max(...areaPoints.map((c) => c[0]))],
+  ]) : "";
   const fitBounds = useMemo<L.LatLngBoundsExpression | undefined>(() => {
     if (focusPolygon?.length) {
       const lats = focusPolygon.map((c) => c[1]);
       const lons = focusPolygon.map((c) => c[0]);
       return [[Math.min(...lats), Math.min(...lons)], [Math.max(...lats), Math.max(...lons)]];
     }
-    return imageBounds;
-  }, [focusPolygon, imageBounds]);
+    return imageBounds ?? (areaKey ? JSON.parse(areaKey) : undefined);
+  }, [focusPolygon, imageBounds, areaKey]);
   const center: LatLngTuple = config.center ? [config.center.lat, config.center.lon] : [30, -140];
   const isSel = (type: string, id: string) => selected?.type === type && selected.id === id;
 
@@ -108,7 +129,7 @@ export default function OpsMapInner({
         )}
         {layers.basemap && config.basemap_url && imageBounds && (
           <ImageOverlay url={config.basemap_url} bounds={imageBounds} opacity={layers.referenceTiles ? 0.85 : 1}
-            attribution="Synthetic demo basemap (fictional facility)" />
+            attribution="AI-generated demo picture (fictional facility)" />
         )}
         <FitTo bounds={fitBounds} focus={JSON.stringify(focusPolygon?.[0] ?? null)} />
 
@@ -166,8 +187,8 @@ export default function OpsMapInner({
           <Circle center={[data.weather.location.lat, data.weather.location.lon]} radius={260}
             pathOptions={{ color: "#93c5fd", weight: 1, fillOpacity: 0.06, dashArray: "3 6" }}>
             <Tooltip sticky>
-              SAMPLE weather layer (synthetic): wind {String(data.weather.wind_mps)} m/s from {String(data.weather.wind_from_deg)}°,
-              {" "}{String(data.weather.temp_c)} °C, RH {String(data.weather.rh_pct)} % · {ago(data.weather.recorded_at)}
+              {data.weather.simulated ? "SAMPLE weather (synthetic)" : "Weather"}: wind {String(data.weather.wind_mps ?? "—")} m/s from {String(data.weather.wind_from_deg ?? "—")}°,
+              {" "}{String(data.weather.temp_c ?? "—")} °C, RH {String(data.weather.rh_pct ?? "—")} % · {ago(data.weather.recorded_at)}
             </Tooltip>
           </Circle>
         )}
@@ -198,13 +219,32 @@ export default function OpsMapInner({
             </Popup>
           </CircleMarker>
         ))}
+        {layers.photos && data?.photos.map((p) => (
+          <CircleMarker key={p.id} center={[p.location.lat, p.location.lon]} radius={6} className={`photo-marker photo-${p.id}`}
+            pathOptions={{ color: "#ffffff", weight: 2, fillColor: "#2563eb", fillOpacity: 1 }}>
+            <Popup>
+              <img src={p.thumb_url} alt={p.title} style={{ width: 180 }} />
+              <div className="font-semibold">{p.title}</div>
+              <div>{p.captured_at ? fmtTime(p.captured_at) : "Capture time unknown"}</div>
+            </Popup>
+          </CircleMarker>
+        ))}
         {layers.drones && data?.drones.map((d) => d.position && (
           <Marker key={d.callsign} position={[d.position.lat, d.position.lon]}
             icon={droneIcon(d.callsign, String(d.state).startsWith("simulated_mission"))} zIndexOffset={500}
             eventHandlers={{ click: () => onSelect?.({ type: "drone", id: d.callsign }) }}>
             <Tooltip direction="top">
-              {d.callsign} — {titleCase(String(d.state))} · battery {String(d.battery_pct)}% · SIMULATED telemetry {ago(d.recorded_at)}
+              {d.callsign} — {titleCase(String(d.state))} · battery {d.battery_pct ?? "—"}% · {d.simulated ? "SIMULATED" : "real"} telemetry {ago(d.recorded_at)}
             </Tooltip>
+          </Marker>
+        ))}
+        {dots?.map((p, i) => (
+          <CircleMarker key={`dot-${i}`} center={[p.lat, p.lon]} radius={2} interactive={false}
+            pathOptions={{ stroke: false, fillColor: dotColor ?? "#8da3bc", fillOpacity: 0.6 }} />
+        ))}
+        {vehicles?.map((v) => (
+          <Marker key={v.id} position={[v.lat, v.lon]} icon={vehicleIcon(v.id, v.color)} zIndexOffset={800}>
+            <Tooltip direction="top">{v.id} (simulated){v.note ? ` · ${v.note}` : ""}</Tooltip>
           </Marker>
         ))}
         {simPosition && (

@@ -12,17 +12,18 @@ export const OpsMap = dynamic(() => import("./OpsMapInner"), {
 });
 
 const LAYER_LABELS: [keyof MapLayers, string][] = [
-  ["basemap", "Synthetic basemap"],
+  ["basemap", "Site picture (AI-generated)"],
   ["referenceTiles", "OSM reference tiles"],
   ["areas", "Monitored areas"],
   ["sectors", "Area sectors"],
   ["restricted", "Restricted zones"],
   ["assets", "Infrastructure POIs"],
   ["sources", "Cameras & sensors"],
-  ["drones", "Drones (simulated)"],
+  ["drones", "Drones"],
+  ["photos", "Uploaded photos (GPS)"],
   ["events", "Events"],
   ["observations", "Observations"],
-  ["weather", "Weather (sample)"],
+  ["weather", "Weather"],
   ["missionRoutes", "Mission routes"],
 ];
 

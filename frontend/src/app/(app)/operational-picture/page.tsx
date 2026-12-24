@@ -2,7 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Download, GitCompareArrows, Search, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
 import { LayerControls, MapLegend, OpsMap } from "@/components/map/OpsMap";
 import { DEFAULT_LAYERS, type MapConfig, type MapData, type MapLayers, type Selection } from "@/components/map/types";
 import { CompareObservations, EventSummary, ObservationSummary, SourceSummary } from "@/components/domain/panels";
@@ -18,15 +19,20 @@ const CATS = ["flooding", "fire_smoke", "thermal_anomaly", "blocked_access", "in
 const STATUSES = ["New", "Under Review", "Verified", "Conflicting", "Dismissed"];
 
 export default function OperationalPicturePage() {
+  return <Suspense><OperationalPicture /></Suspense>;
+}
+
+function OperationalPicture() {
+  const linkedArea = useSearchParams().get("area") ?? "";
   const [hours, setHours] = useState("72");
   const [cats, setCats] = useState<string[]>([]);
   const [statuses, setStatuses] = useState<string[]>([]);
   const [sourceIds, setSourceIds] = useState<string[]>([]);
-  const [areaId, setAreaId] = useState("");
+  const [areaId, setAreaId] = useState(linkedArea);
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [layers, setLayers] = useState<MapLayers>(DEFAULT_LAYERS);
-  const [selected, setSelected] = useState<Selection | null>(null);
+  const [selected, setSelected] = useState<Selection | null>(linkedArea ? { type: "area", id: linkedArea } : null);
   const [pinned, setPinned] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
 
@@ -65,7 +71,7 @@ export default function OperationalPicturePage() {
       <PageHeader eyebrow="Module A · Unified dashboard" title="Operational Picture"
         subtitle="Map, layers and timeline share the same filters. Selecting on either selects on both."
         actions={<>
-          <SimBadge />
+          {feats.data?.sources.some((s) => s.is_simulated) && <SimBadge />}
           <a className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line-2 bg-panel-3 px-3 text-sm hover:bg-line-2"
             href={`/api/timeline/export${qs({ format: "csv", start: range.start, end: range.end, categories: cats, statuses, source_ids: sourceIds, area_id: areaId || undefined })}`}>
             <Download className="size-3.5" /> Export history (CSV)
@@ -158,11 +164,11 @@ export default function OperationalPicturePage() {
             : selected.type === "source" ? <SourceSummary id={selected.id} />
             : drone ? (
               <div className="space-y-2">
-                <h3 className="text-[15px] font-semibold">{drone.callsign} <SimBadge /></h3>
-                <KV items={[["State", titleCase(drone.state)], ["Battery", `${drone.battery_pct}%`],
+                <h3 className="text-[15px] font-semibold">{drone.callsign} {drone.simulated ? <SimBadge /> : <Badge tone="ok">real</Badge>}</h3>
+                <KV items={[["State", titleCase(drone.state)], ["Battery", drone.battery_pct != null ? `${drone.battery_pct}%` : "—"],
                   ["Mission", drone.mission_id ?? "—"], ["Progress", drone.progress !== undefined ? `${Math.round(drone.progress * 100)}%` : "—"],
-                  ["Telemetry", `${ago(drone.recorded_at)} (simulated adapter)`]]} />
-                <p className="text-[11.5px] text-muted">Positions come from the mission simulator. No real aircraft is connected.</p>
+                  ["Telemetry", `${ago(drone.recorded_at)} (${drone.simulated ? "simulated adapter" : "connected device"})`]]} />
+                <p className="text-[11.5px] text-muted">{drone.simulated ? "Positions come from the mission simulator. No real aircraft is connected." : "Position reported by a connected device or imported log. AAIP cannot control the aircraft."}</p>
               </div>
             ) : area ? (
               <div className="space-y-2">

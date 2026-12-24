@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.api import serial
-from app.api.deps import client_ip, org_settings, owned, require
+from app.api.deps import client_ip, org_settings, owned, picture_response, require
 from app.db import get_db
 from app.errors import ApiError
 from app.models import (
@@ -21,6 +21,7 @@ from app.models import (
     AuditLog,
     DataSource,
     Event,
+    EvidenceAsset,
     IntelligenceReport,
     Mission,
     MonitoredArea,
@@ -30,12 +31,12 @@ from app.models import (
     User,
 )
 from app.schemas import AreaCreate, AreaUpdate, SourceUpdate
-from app.services import audit
+from app.services import audit, ingest
 from app.services.adapters import REGISTRY, poll_source
 from app.services.coverage import sector_coverage
 from app.services.freshness import source_health
 from app.services.geo import area_m2, latlon, to_geom
-from app.services.storage import get_storage
+from app.services.storage import get_storage, sha256
 
 router = APIRouter(prefix="/api", tags=["operations"])
 
@@ -176,7 +177,7 @@ def map_config(user: User = Depends(require("dashboard:view")), db: Session = De
     s = org_settings(db, user)
     m = (org.settings or {}).get("map", {})
     return {
-        "basemap_url": "/api/map/basemap" if m.get("basemap_key") else None,
+        "basemap_url": f"/api/map/basemap?org={user.org_id}" if m.get("basemap_key") else None,
         "basemap_bounds": m.get("basemap_bounds"),
         "center": m.get("center"),
         "default_zoom": s["map"].get("default_zoom", 15),
@@ -190,12 +191,13 @@ def map_config(user: User = Depends(require("dashboard:view")), db: Session = De
 
 
 @router.get("/map/basemap", response_class=Response)
-def basemap(user: User = Depends(require("dashboard:view")), db: Session = Depends(get_db)):
+def basemap(request: Request, user: User = Depends(require("dashboard:view")), db: Session = Depends(get_db)):
     org = db.get(Organization, user.org_id)
     key = (org.settings or {}).get("map", {}).get("basemap_key")
     if not key or not get_storage().exists(key):
         raise ApiError(404, "not_found", "No basemap configured for this organisation")
-    return Response(get_storage().get(key), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+    data = get_storage().get(key)
+    return picture_response(request, sha256(data), lambda: data, "image/jpeg")
 
 
 @router.get("/map/features", summary="All map layers as GeoJSON-ish collections, filtered")
@@ -253,6 +255,18 @@ def map_features(
         .where(TelemetryReading.org_id == user.org_id, TelemetryReading.kind == "weather")
         .order_by(TelemetryReading.recorded_at.desc())
     ).first()
+    pq = select(EvidenceAsset).where(
+        EvidenceAsset.org_id == user.org_id,
+        EvidenceAsset.kind == "image",
+        EvidenceAsset.is_synthetic.is_(False),
+        EvidenceAsset.location.is_not(None),
+        func.coalesce(EvidenceAsset.captured_at, EvidenceAsset.created_at).between(start, end),
+    )
+    if area_id:
+        pq = pq.where(EvidenceAsset.area_id == area_id)
+    if source_ids:
+        pq = pq.where(EvidenceAsset.data_source_id.in_(source_ids))
+    photos = db.scalars(pq.order_by(EvidenceAsset.created_at.desc()).limit(500)).all()
     active = db.scalars(
         select(Mission).where(
             Mission.org_id == user.org_id, Mission.status.in_(["Simulated In Progress", "Approved", "Awaiting Review"])
@@ -275,6 +289,16 @@ def map_features(
             for s in srcs
         ],
         "drones": [{"callsign": k, **v} for k, v in positions.items()],
+        "photos": [
+            {
+                "id": p.id,
+                "title": p.title,
+                "captured_at": serial.iso(p.captured_at),
+                "location": latlon(p.location),
+                "thumb_url": f"/api/assets/{p.id}/thumb?v={p.sha256[:12]}",
+            }
+            for p in photos
+        ],
         "observations": [
             serial.observation(o, settings, s) for o, s in db.execute(oq.order_by(Observation.observed_at)).all()
         ],
@@ -352,8 +376,11 @@ def get_source(source_id: str, user: User = Depends(require("dashboard:view")), 
         .order_by(AuditLog.created_at.desc())
         .limit(20)
     ).all()
+    frame = ingest.frame_info(s)
     return {
         **serial.source(s, settings),
+        "accepts_kinds": ingest.SOURCE_KINDS.get(s.source_type, []) if s.adapter == ingest.ADAPTER else [],
+        "latest_frame": frame,
         "recent_readings": [
             {
                 "recorded_at": serial.iso(r.recorded_at),

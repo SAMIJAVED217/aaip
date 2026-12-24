@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.api import serial
 from app.api.deps import client_ip, org_settings, owned, require
 from app.config import get_settings
-from app.db import get_db
+from app.db import SessionLocal, get_db
 from app.domain import MISSION_OBJECTIVES, MISSION_TRANSITIONS
 from app.errors import ApiError
 from app.models import (
@@ -25,7 +25,15 @@ from app.models import (
     MonitoredArea,
     User,
 )
-from app.schemas import AssistantQuery, ChecklistUpdate, MissionCreate, MissionTransition, MissionUpdate
+from app.schemas import (
+    AssistantQuery,
+    ChecklistUpdate,
+    LabRequest,
+    MissionCreate,
+    MissionTransition,
+    MissionUpdate,
+    TeamPlanRequest,
+)
 from app.services import assistant, audit
 from app.services.geo import to_geom
 from app.services.missions import (
@@ -35,10 +43,14 @@ from app.services.missions import (
     build_summary,
     check_transition,
     compute_routes,
+    performance,
+    plan_request,
     simulation_state,
     weather_for_planning,
 )
 from app.services.ratelimit import limiter
+from app.services.solver_lab import run_lab
+from app.services.team_plan import TeamPlanError, job_view, jobs, plan_team
 
 router = APIRouter(prefix="/api", tags=["missions & assistant"])
 
@@ -321,6 +333,103 @@ def select_route(
     )
     db.commit()
     return _detail(db, m, user)
+
+
+@router.post(
+    "/missions/{mission_id}/team-plan", status_code=202, summary="Plan the mission for 2-6 drones (ILP + SIPP), live"
+)
+def start_team_plan(
+    mission_id: str,
+    body: TeamPlanRequest,
+    request: Request,
+    user: User = Depends(require("mission:edit")),
+    db: Session = Depends(get_db),
+):
+    m = owned(db, Mission, mission_id, user, "Mission")
+    if m.status != "Draft":
+        raise ApiError(409, "invalid_state", "Only Draft missions can be planned")
+    if m.aircraft_id not in body.aircraft_ids:
+        raise ApiError(422, "validation_error", "The team must include the mission's own aircraft")
+    crafts = [owned(db, AircraftProfile, i, user, "Aircraft") for i in body.aircraft_ids]
+    if len({c.callsign for c in crafts}) != len(crafts):
+        raise ApiError(422, "validation_error", "Drones in one team need different callsigns")
+    req = plan_request(db, m, org_settings(db, user))
+    team = [(c.id, performance(c)) for c in crafts]
+    ids = (m.id, user.id, client_ip(request), {r.id for r in m.routes if r.pattern != "team"})
+
+    def work(emit):
+        return save_team_plan(plan_team(req, team, emit), *ids)
+
+    job = jobs.start(user.org_id, m.id, work)
+    if job is None:
+        raise ApiError(429, "rate_limited", "The solver is already working; try again when it has finished")
+    return {"id": job.id}
+
+
+def save_team_plan(out: dict, mission_id: str, user_id: str, ip: str, based_on: set[str]) -> dict:
+    """Store a checked plan as a candidate route, unless the mission changed while the solver was working."""
+    with SessionLocal() as db:
+        m = db.get(Mission, mission_id, with_for_update=True)
+        if not m or m.status != "Draft" or {r.id for r in m.routes if r.pattern != "team"} != based_on:
+            raise TeamPlanError("The mission changed while the solver was working. Plan the team again.")
+        user = db.get(User, user_id)
+        old = [r for r in m.routes if r.pattern == "team"]
+        was_selected = any(r.id == m.selected_route_id for r in old)
+        for r in old:
+            m.routes.remove(r)
+        route = MissionRoute(mission_id=m.id, pattern="team", **{**out, "path": to_geom(out["path"])})
+        m.routes.append(route)
+        db.flush()
+        if was_selected:
+            rec = next((r for r in m.routes if r.recommended), None)
+            m.selected_route_id = route.id if route.feasible else (rec.id if rec else None)
+            m.checklist = build_checklist(db, m, org_settings(db, user))
+        audit.record(
+            db,
+            org_id=m.org_id,
+            actor=user,
+            action="mission.team_plan",
+            entity_type="mission",
+            entity_id=m.id,
+            summary=f"Planned {len(out['metrics']['team']['drones'])} drones together ({route.id})",
+            ip=ip,
+        )
+        db.commit()
+        return {"route_id": route.id, "feasible": route.feasible}
+
+
+@router.get("/missions/{mission_id}/team-plan/{job_id}", summary="Live solver events since `after`")
+def team_plan_progress(
+    mission_id: str,
+    job_id: str,
+    after: int = Query(0, ge=0),
+    user: User = Depends(require("mission:edit")),
+    db: Session = Depends(get_db),
+):
+    owned(db, Mission, mission_id, user, "Mission")
+    job = jobs.get(job_id, user.org_id, mission_id)
+    if not job:
+        raise ApiError(404, "not_found", "This solver run is no longer available")
+    return job_view(job, after)
+
+
+@router.post("/solver-lab", status_code=202, summary="Run the multi-vehicle solver on a generated test problem, live")
+def start_lab(body: LabRequest, user: User = Depends(require("mission:edit"))):
+    def work(emit):
+        return run_lab(body, emit)
+
+    job = jobs.start(user.org_id, "lab", work)
+    if job is None:
+        raise ApiError(429, "rate_limited", "The solver is already working; try again when it has finished")
+    return {"id": job.id}
+
+
+@router.get("/solver-lab/{job_id}")
+def lab_progress(job_id: str, after: int = Query(0, ge=0), user: User = Depends(require("mission:edit"))):
+    job = jobs.get(job_id, user.org_id, "lab")
+    if not job:
+        raise ApiError(404, "not_found", "This solver run is no longer available")
+    return job_view(job, after)
 
 
 @router.post(

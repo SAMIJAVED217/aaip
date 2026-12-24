@@ -191,12 +191,12 @@ test("11. verify or reject a finding", async () => {
   await analyst.getByRole("button", { name: /fire and smoke indicators/i }).first().click();
   await analyst.getByRole("button", { name: "Recategorize" }).click();
   await analyst.getByLabel("Corrected category").selectOption("construction_change");
-  await analyst.getByPlaceholder("What evidence supports this decision?").fill("Orange object is a site-cabin roof; no heat or smoke");
+  await analyst.getByPlaceholder("What evidence supports this decision?").fill("Orange object is a shipping container; no heat or smoke");
   await analyst.getByRole("button", { name: "Record decision" }).click();
   await expect(analyst.getByText("Fire Smoke → Construction Change")).toBeVisible();
   await expect(analyst.getByText("Machine category")).toBeVisible();
   await analyst.getByRole("button", { name: "Accept" }).click();
-  await analyst.getByPlaceholder("What evidence supports this decision?").fill("Three cabins visible in UAV-003 survey imagery");
+  await analyst.getByPlaceholder("What evidence supports this decision?").fill("Container and two site cabins visible in UAV-003 survey imagery");
   await analyst.getByRole("button", { name: "Record decision" }).click();
   await expect(analyst.getByText("Accepted").first()).toBeVisible();
   await shot(analyst, "11-finding-verified");

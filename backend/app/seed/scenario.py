@@ -101,7 +101,7 @@ def reset_all(db: Session) -> None:
         import shutil
         from pathlib import Path
 
-        for org_id in (ORG_ID, ORG2_ID):
+        for org_id in (ORG_ID, ORG2_ID, "ORG-RIDGELINE"):
             shutil.rmtree(Path(get_settings().storage_dir) / org_id, ignore_errors=True)
 
 
@@ -1466,9 +1466,15 @@ def main() -> None:
             reset_all(db)
         if db.get(Organization, ORG_ID):
             print("Demo organisation already exists; use --reset to recreate.")
-            return
-        result = seed(db)
-        print("Seeded:", result)
+        else:
+            print("Seeded:", seed(db))
+        # separate organisation, so it can be added without touching existing data
+        from app.seed import secure_site
+
+        if db.get(Organization, secure_site.ORG_ID):
+            print("Secure-site demo already exists.")
+        else:
+            print("Seeded:", secure_site.seed(db))
 
 
 if __name__ == "__main__":

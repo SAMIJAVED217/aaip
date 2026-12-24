@@ -30,7 +30,7 @@ the bottom shows the seawall camera as **Stale**.
 
 ![Operational picture](screenshots/02-operational-picture.png)
 
-**Operational Picture** shows the synthetic basemap, monitored areas and sectors, the restricted switchyard, drones,
+**Operational Picture** shows the AI-generated site picture, monitored areas and sectors, the restricted switchyard, drones,
 sensors, observations, events and coverage. Filters (time window, area, category, verification status, source, free
 text) change both the map and the synchronised timeline. Clicking a marker opens the record in the side panel —
 here UAV-001, with its simulated telemetry age. The timeline shades **data gaps** where a continuous source stopped
@@ -117,7 +117,7 @@ labelled "rule output — not a fact".
 ![Finding verified](screenshots/11-finding-verified.png)
 
 In the generation-block comparison, the heuristic suggested "fire and smoke indicators" for an orange object. The
-analyst **recategorises** it to *construction change* with a reason (it is a site-cabin roof), then **accepts** it
+analyst **recategorises** it to *construction change* with a reason (it is a shipping container), then **accepts** it
 with evidence. The review history records both decisions; the machine category is preserved.
 
 ## 12. Generate and export an intelligence report

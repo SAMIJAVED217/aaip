@@ -76,8 +76,8 @@ function Changes() {
           {q.data.map((c) => (
             <Link key={c.id} href={`/insights/comparisons/${c.id}`} className="overflow-hidden rounded-lg border border-line bg-panel hover:border-accent/60">
               <div className="grid grid-cols-2">
-                <img src={`/api/assets/${c.before_asset_id}/thumb`} alt="before" className="aspect-[4/3] w-full object-cover" />
-                <img src={c.overlay_asset_id ? `/api/assets/${c.overlay_asset_id}/thumb` : `/api/assets/${c.after_asset_id}/thumb`} alt="after" className="aspect-[4/3] w-full object-cover" />
+                <img src={`/api/assets/${c.before_asset_id}/thumb?v=2`} alt="before" className="aspect-[4/3] w-full object-cover" />
+                <img src={c.overlay_asset_id ? `/api/assets/${c.overlay_asset_id}/thumb?v=2` : `/api/assets/${c.after_asset_id}/thumb?v=2`} alt="after" className="aspect-[4/3] w-full object-cover" />
               </div>
               <div className="space-y-1 p-3">
                 <div className="flex items-center justify-between gap-2"><Id>{c.id}</Id><StatusBadge status={c.status} /></div>

@@ -613,7 +613,8 @@ def export_pdf(report: IntelligenceReport, map_png: bytes | None, image_pngs: di
         s.append(Image(io.BytesIO(map_png), width=W * 0.8, height=W * 0.8 * 0.62, kind="proportional"))
         s.append(
             Paragraph(
-                "Synthetic basemap. Markers: event locations (red = conflicting, amber = open, teal = verified).", small
+                "AI-generated picture of a fictional site. Markers: event locations (red = conflicting, amber = open, teal = verified).",
+                small,
             )
         )
 

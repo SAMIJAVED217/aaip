@@ -21,6 +21,9 @@ const DEMO = [
   ["supervisor@harborline.demo", "Supervisor (approves missions)"],
   ["admin@harborline.demo", "Administrator"],
   ["viewer@harborline.demo", "Read-only viewer"],
+  ["analyst@ridgeline.demo", "Secure-site demo: Analyst"],
+  ["operator@ridgeline.demo", "Secure-site demo: Flight Operations"],
+  ["supervisor@ridgeline.demo", "Secure-site demo: Supervisor"],
 ];
 
 function LoginForm() {
@@ -74,24 +77,45 @@ function LoginForm() {
   );
 }
 
+const POINTS = [
+  ["See the whole site", "Drones, cameras and sensors on one map and timeline"],
+  ["Spot what changed", "Compare two flights and review each difference"],
+  ["Trace every finding", "Each conclusion links back to its evidence and reviewer"],
+];
+
 export default function LoginPage() {
   return (
-    <div className="grid min-h-screen place-items-center bg-[radial-gradient(ellipse_at_top,#0f2a47_0%,#060f1c_60%)] p-4">
-      <div className="w-full max-w-md">
-        <div className="mb-6 flex items-center gap-3">
-          <svg viewBox="0 0 64 64" className="size-11" aria-hidden><path d="M32 9 54 51H10Z" fill="none" stroke="#22d3ee" strokeWidth="5" strokeLinejoin="round" /><path d="M32 25 42 45H22Z" fill="#2dd4bf" /></svg>
-          <div>
-            <h1 className="text-xl font-semibold text-ink">Aegis Aerial Intelligence Platform</h1>
-            <p className="text-sm text-muted">From aerial data to traceable, human-reviewed assessments</p>
+    <div className="grid min-h-screen lg:grid-cols-[1.35fr_1fr]">
+      <section className="relative hidden overflow-hidden lg:block">
+        <img src="/demo/hero.jpg" alt="" className="absolute inset-0 size-full object-cover object-right" />
+        <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/35 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 p-10 xl:p-14">
+          <p className="max-w-xl text-3xl font-semibold leading-tight tracking-tight text-white xl:text-4xl">From aerial data to decisions you can explain.</p>
+          <ul className="mt-7 grid max-w-3xl gap-6 xl:grid-cols-3">
+            {POINTS.map(([title, text]) => (
+              <li key={title}>
+                <div className="text-sm font-semibold text-white">{title}</div>
+                <div className="mt-1 text-[13px] leading-snug text-[#c3d2e2]">{text}</div>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-7 text-[11px] text-[#9fb3c8]">AI-generated illustration of a fictional site</p>
+        </div>
+      </section>
+      <div className="grid place-items-center p-4 sm:p-8">
+        <div className="w-full max-w-md">
+          <div className="mb-6 flex items-center gap-3">
+            <svg viewBox="0 0 64 64" className="size-11 shrink-0" aria-hidden><path d="M32 9 54 51H10Z" fill="none" stroke="#22d3ee" strokeWidth="5" strokeLinejoin="round" /><path d="M32 25 42 45H22Z" fill="#2dd4bf" /></svg>
+            <div>
+              <h1 className="text-xl font-semibold text-ink">Aegis Aerial Intelligence Platform</h1>
+              <p className="text-sm text-muted">From aerial data to traceable, human-reviewed assessments</p>
+            </div>
           </div>
-        </div>
-        <div className="rounded-lg border border-line bg-panel p-5 shadow-xl">
           <Suspense><LoginForm /></Suspense>
+          <Notice tone="sim" className="mt-4">
+            Prototype with fictional demo data. The demo facility does not exist and its pictures are AI-generated.
+          </Notice>
         </div>
-        <Notice tone="sim" className="mt-4">
-          Prototype with fictional, simulated data only. The demo facility does not exist; no real aircraft, cameras or
-          external services are connected.
-        </Notice>
       </div>
     </div>
   );

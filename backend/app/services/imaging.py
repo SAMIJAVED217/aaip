@@ -128,7 +128,16 @@ def _classify(before_bgr: np.ndarray, after_bgr: np.ndarray, mask: np.ndarray) -
 
     if fire1 > 0.15:
         return "fire_smoke", f"{fire1:.0%} of region shows saturated orange/red high-brightness pixels"
-    if sat1 < sat0 * 0.75 and val1 > val0 + 10 and e1 < e0 + 0.01:
+    # share of the region outline that is a crisp edge: high for objects, low for smoke or haze
+    m8 = mask.astype(np.uint8)
+    outline = cv2.dilate(m8, np.ones((3, 3), np.uint8)) - cv2.erode(m8, np.ones((3, 3), np.uint8)) > 0
+    crisp = (cv2.dilate(cv2.Canny(gray1, 60, 150), np.ones((9, 9), np.uint8)) > 0)[outline].mean()
+    brighter_greyer = sat1 < sat0 * 0.75 and val1 > val0 + 10 and e1 < e0 + 0.01
+    if brighter_greyer and sat1 < 70 and crisp > 0.8:
+        return "construction_change", (
+            f"Bright, plain surface with a sharp outline ({crisp:.0%} crisp edge) — consistent with a new object or roof"
+        )
+    if brighter_greyer and sat1 < 70:
         return "fire_smoke", (
             f"Region became brighter (+{val1 - val0:.0f}) and desaturated ({sat0:.0f}→{sat1:.0f}) with softened "
             "edges — consistent with smoke or haze (also consistent with cloud, dust or glare)"

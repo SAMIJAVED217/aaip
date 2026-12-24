@@ -149,7 +149,7 @@ class TelemetryReading(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     org_id: Mapped[str] = _org_fk()
     data_source_id: Mapped[str] = mapped_column(String(32), ForeignKey("data_sources.id", ondelete="CASCADE"))
-    kind: Mapped[str] = mapped_column(String(30))  # drone_position|weather|tide|soil|forecast|camera_frame
+    kind: Mapped[str] = mapped_column(String(30))  # drone_position|weather|tide|soil|sensor|forecast|camera_frame
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     values: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -208,6 +208,8 @@ class EvidenceAsset(Base):
     location = mapped_column(Geometry("POINT", srid=4326), nullable=True)
     # geo: {north, south, east, west, gsd_m} when the image is geo-referenced
     geo: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # values read from the photo file itself (EXIF/XMP); see services/photo_meta.py
+    capture_meta: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     tags: Mapped[list] = mapped_column(JSON, default=list)
     is_synthetic: Mapped[bool] = mapped_column(Boolean, default=True)
     uploaded_by: Mapped[str | None] = mapped_column(String(32), ForeignKey("users.id"), nullable=True)

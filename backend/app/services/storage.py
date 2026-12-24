@@ -9,6 +9,7 @@ error rather than silently pretending to work.
 from __future__ import annotations
 
 import hashlib
+import secrets
 from pathlib import Path
 from typing import Protocol
 
@@ -36,7 +37,10 @@ class LocalStorage:
     def put(self, key: str, data: bytes) -> None:
         p = self._safe(key)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(data)
+        # write then rename, so a reader never sees a half-written file
+        tmp = p.with_name(f"{p.name}.{secrets.token_hex(4)}.tmp")
+        tmp.write_bytes(data)
+        tmp.replace(p)
 
     def get(self, key: str) -> bytes:
         return self._safe(key).read_bytes()

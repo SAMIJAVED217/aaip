@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BatteryMedium, Plane, RefreshCcw } from "lucide-react";
+import { BatteryMedium, Plane, PlugZap, RefreshCcw } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
@@ -9,6 +9,7 @@ import {
   Badge, Button, Card, ErrorState, Field, HealthBadge, Id, Input, InfoClassBadge, KV, Loading, Meter, Modal, PageHeader,
   SimBadge, Skeleton, StatusBadge, Table, Td, Textarea, Th,
 } from "@/components/ui";
+import { ConnectDevice, DevicePanel, type FrameInfo } from "@/components/domain/RealData";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ago, fmtSeconds, fmtTime, titleCase } from "@/lib/format";
@@ -19,6 +20,8 @@ type FleetItem = Aircraft & {
   telemetry_source: { id: string; name: string; health: Source["health"] } | null;
 };
 type SourceDetail = Source & {
+  accepts_kinds: string[];
+  latest_frame: FrameInfo | null;
   recent_readings: { recorded_at: string; ingested_at: string; kind: string; values: Record<string, unknown>; simulated: boolean }[];
   observations: Observation[];
   diagnostics: { last_error: string | null; last_attempt_at: string | null; config: Record<string, unknown> };
@@ -30,6 +33,8 @@ export default function FleetPage() {
 }
 
 function Fleet() {
+  const { can } = useAuth();
+  const [connecting, setConnecting] = useState(false);
   const params = useSearchParams();
   const router = useRouter();
   const selected = params.get("source");
@@ -40,8 +45,9 @@ function Fleet() {
   return (
     <div className="space-y-4">
       <PageHeader eyebrow="Module A · Data sources" title="Drone & Sensor Fleet"
-        subtitle="Registered aircraft profiles and every data source with connection status, freshness and diagnostics. All adapters in this prototype are mock adapters producing labelled synthetic data."
-        actions={<SimBadge />} />
+        subtitle="Registered aircraft profiles and every data source with connection status, freshness and diagnostics. Demo sources are simulated and labelled; connected devices and imported files are real data."
+        actions={can("source:manage") && <Button variant="primary" onClick={() => setConnecting(true)}><PlugZap className="size-4" /> Connect real data</Button>} />
+      {connecting && <ConnectDevice onClose={() => setConnecting(false)} />}
 
       <Card title="Aircraft (synthetic profiles)" subtitle="Telemetry positions come from the mission simulator — never from a real aircraft">
         {fleet.error ? <ErrorState error={fleet.error} /> : !fleet.data ? <Skeleton className="h-40" /> : (
@@ -91,7 +97,7 @@ function Fleet() {
             <tbody>
               {sources.data.map((s) => (
                 <tr key={s.id} className={`cursor-pointer hover:bg-panel-2 ${selected === s.id ? "bg-panel-2" : ""}`} onClick={() => setSel(s.id)}>
-                  <Td><div className="font-medium">{s.name}</div><Id>{s.id}</Id> {s.is_simulated && <SimBadge className="ml-1" />}</Td>
+                  <Td><div className="font-medium">{s.name}</div><Id>{s.id}</Id> {s.is_simulated ? <SimBadge className="ml-1" /> : s.adapter === "device_push" && <Badge tone="ok" className="ml-1">real</Badge>}</Td>
                   <Td className="text-muted">{s.source_type_label}</Td>
                   <Td><HealthBadge status={s.health.status} reason={s.health.reason} /></Td>
                   <Td className="whitespace-nowrap tabular-nums text-muted">{s.last_success_at ? ago(s.last_success_at) : "never"}</Td>
@@ -114,7 +120,7 @@ function Fleet() {
 function SourceDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const { can } = useAuth();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["source", id], queryFn: () => api.get<SourceDetail>(`/sources/${id}`), refetchInterval: 10_000 });
+  const q = useQuery({ queryKey: ["source", id], queryFn: () => api.get<SourceDetail>(`/sources/${id}`), refetchInterval: 5_000 });
   const [editOpen, setEditOpen] = useState(false);
   const poll = useMutation({
     mutationFn: () => api.post<{ result: { ok: boolean; error?: string; ingested?: number } }>(`/sources/${id}/poll`),
@@ -138,13 +144,14 @@ function SourceDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         <Button variant="outline" onClick={() => setEditOpen(true)}>Edit</Button>
         {s.config_status === "configured" && <Button variant="outline" onClick={() => toggle.mutate("disabled")} loading={toggle.isPending}>Disable</Button>}
         {s.config_status === "disabled" && <Button variant="outline" onClick={() => toggle.mutate("configured")} loading={toggle.isPending}>Enable</Button>}
-        <Button variant="primary" onClick={() => poll.mutate()} loading={poll.isPending} disabled={s.config_status !== "configured"}>
+        {s.adapter !== "device_push" && <Button variant="primary" onClick={() => poll.mutate()} loading={poll.isPending} disabled={s.config_status !== "configured"}>
           <RefreshCcw className="size-3.5" /> Poll adapter now
-        </Button>
+        </Button>}
       </> : undefined}>
       {q.error ? <ErrorState error={q.error} /> : !s ? <Loading /> : (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-1.5"><HealthBadge status={s.health.status} reason={s.health.reason} />{s.is_simulated && <SimBadge />}<Badge>{s.source_type_label}</Badge></div>
+          {s.adapter === "device_push" && <DevicePanel source={s} kinds={s.accepts_kinds} frame={s.latest_frame} />}
           <KV items={[
             ["Status reason", s.health.reason], ["Adapter", `${s.adapter_label} — ${s.adapter_description ?? ""}`],
             ["Last success", s.last_success_at ? `${fmtTime(s.last_success_at)} (${ago(s.last_success_at)})` : "never"],

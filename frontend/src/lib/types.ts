@@ -133,6 +133,10 @@ export type Asset = {
   area_id: string | null;
   location: LatLon | null;
   geo: { north: number; south: number; east: number; west: number; gsd_m?: number } | null;
+  capture_meta: {
+    altitude_m?: number; relative_altitude_m?: number; camera_make?: string; camera_model?: string; local_time?: string;
+    gimbal_pitch_deg?: number; used_from_file?: string[];
+  } | null;
   tags: string[];
   is_synthetic: boolean;
   url: string;
@@ -140,12 +144,27 @@ export type Asset = {
   created_at: string;
 };
 
+export type TeamPlan = {
+  drones: {
+    aircraft_id: string; callsign: string; lanes: [number, number][][]; distance_m: number; airborne_min: number; finish_min: number;
+    battery_used_pct: number; path: [number, number, number, number][];
+  }[];
+  duration_s: number;
+  sep_h_m: number;
+  sep_v_m: number;
+  buffer_s: number;
+  min_separation_m: number | null;
+  orders_tried: number;
+  states: number;
+};
+
 export type RouteMetrics = {
-  distance_m: number;
+  distance_m?: number;
+  error?: string;
   duration_min: number;
-  duration_range_min: [number, number];
+  duration_range_min: [number, number] | null;
   battery_used_pct: number;
-  battery_range_pct: [number, number];
+  battery_range_pct: [number, number] | null;
   battery_remaining_pct: number;
   energy_wh: number;
   reserve_required_pct: number;
@@ -168,6 +187,7 @@ export type RouteMetrics = {
   checks: Record<string, boolean>;
   recommendation_reason?: string;
   per_aircraft?: { lanes: number; duration_min: number; battery_used_pct: number }[];
+  team?: TeamPlan;
 };
 
 export type Route = {
@@ -190,6 +210,7 @@ export type Simulation = {
   elapsed_sim_min?: number;
   planned_min?: number;
   speedup?: number;
+  drones?: { aircraft_id: string; callsign: string; position: LatLon; alt_m: number; battery_pct: number; finished: boolean }[];
   finished?: boolean;
   label?: string;
 };

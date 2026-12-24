@@ -1,0 +1,220 @@
+# Multi-drone planning
+
+Status: **connected to the platform**. Missions can be planned for 2 to 6 drones, and the **Solver lab** screen shows the
+planners at work on test problems, including flying cars. The solver is in `backend/app/swarm/`. Everything is simulated.
+
+## Use it in the app
+
+- **Missions:** open a Draft mission, tick the drones under *Plan with several drones* and press *Plan*. The map shows the
+  search, then the finished plan with a playback bar. The plan becomes one more candidate route. Someone must select it, and
+  another person must approve it. Recomputing the routes or editing the mission removes it.
+- **Solver lab** (menu, for roles that can edit missions): choose a test problem and a planner, watch it work, play back the
+  result at 1x to 30x, and compare runs in a table. Nothing is stored. The *3D view* shows Crazyflies that drive and fly,
+  their paths and waypoints; click a vehicle's button to follow it. *Flat map* shows the same plan from above.
+- **Fleet size in the lab:** 1 to 80 vehicles. The towns and sites grow with the fleet. The all-at-once ILP is limited to 8.
+  Missions still take 2 to 6 drones.
+
+The solver often finishes in under a second, so its steps are shown more slowly. The log gives the real times.
+
+![One flying car followed in the 3D view](screenshots/16-solver-lab-flying-car.png)
+
+## Run it
+
+From the `aaip` folder, after `docker compose build backend`:
+
+```
+docker compose run --rm --no-deps --entrypoint python backend -m app.swarm demo --drones 3
+docker compose run --rm --no-deps --entrypoint python backend -m app.swarm bench --family site --drones 2 4 --seeds 3 --methods sipp independent
+docker compose run --rm --no-deps --entrypoint python backend -m app.swarm bench --family crossing --drones 10 20 40 --seeds 5 --methods sipp
+```
+
+`demo` ends with a `check` section; `"ok": true` means the independent checker found no problem. `solve` and `check` work
+on JSON files, so a plan from another solver can be checked too. `--family` also accepts `town` (flying cars) or a MovingAI `.map` file.
+
+## Goal
+
+Plan several drones over one site so that together they cover it, stay apart in space and time, avoid restricted zones
+and land with enough battery. Plans stay simulated and a person approves them.
+
+## Two stages
+
+| Stage | Question | Method |
+|---|---|---|
+| 1. Assign | Which drone surveys which lanes? | Integer linear program (ILP) |
+| 2. Schedule | How does each drone fly there and back without conflict? | Safe Interval Path Planning (SIPP) in 3D |
+
+**Stage 1, ILP.** Binary variables give each survey lane to one drone. Constraints: every required lane is covered
+once, and each drone stays inside its battery and time limits. Objective: finish as early as possible (makespan), then
+use the least energy. Lane order inside each drone's share is found separately, so stage 1 uses an estimate of transit
+cost. Lanes that nobody can fly are reported, not hidden.
+
+**Stage 2, SIPP.** Space is a 3D grid with several flight levels. Each cell stores the time intervals when it is safe.
+Drones are planned one after another in priority order; each finished path removes intervals for the next. A cell is
+unsafe when another drone is within the horizontal or vertical separation distance. Moves that swap or cross are
+checked too.
+
+Waiting is moved out of the air and onto the launch pad where that is safe, without finishing later.
+
+Prioritised SIPP is fast but **not complete or optimal**: a bad priority order can fail when a solution exists. The
+planner tries several orders, then reports failure honestly. Conflict-Based Search (CBS) with SIPP at the low level is
+the natural next step and gives an optimal baseline on small cases.
+
+## Independent check
+
+A separate validator replays every plan in continuous time and measures the smallest separation, restricted-zone
+entries, speeds, lane coverage and battery reserve. It uses none of the solver's geometry (only the energy formula is
+shared). It also repeats the separation test with the drones' timing shifted by up to the buffer. The command line runs it
+on every plan, and the app refuses to store a mission plan that fails.
+
+## What is reused and what is written here
+
+| Part | Source |
+|---|---|
+| ILP solving | Existing solver: HiGHS, through SciPy. Only the model (lanes, drones, batteries) is ours. |
+| Shortest static routes | SciPy's Dijkstra |
+| SIPP search | Written here, from the published algorithm |
+
+Open SIPP and CBS projects exist, such as [SIPP-IP](https://github.com/PathPlanning/SIPP-IP),
+[AA-SIPP(m)](https://github.com/jian-dong/aa-sipp-m) and [CaBooSe](https://github.com/vcoppe/caboose). From their
+descriptions, none covers survey lanes, batteries and cylinder-shaped 3D separation together. Their code and licences were
+not reviewed in detail. They remain candidates for the CBS step and for comparison.
+
+## Related work: Araki et al., ICRA 2017
+
+[Multi-robot Path Planning for a Swarm of Robots that Can Both Fly and Drive](https://hdl.handle.net/1721.1/132592) uses
+prioritised SIPP and a separate ILP on 3D graphs.
+
+| Paper | Here |
+|---|---|
+| Algorithm 1, SIPP with time and energy in the cost; keeps the earliest and the cheapest arrival | `flycar.py`. Keeps every arrival that is not worse in both, so it never keeps less than the paper does. |
+| Algorithm 2, successors; other robots' parking nodes are closed | Same rule |
+| Algorithm 3, one time-expanded ILP for all robots | `flow_ilp.py`: flow, completion, meeting, head-on and battery constraints, solved by HiGHS |
+| Waypoint nodes so that every move takes one time step | Moves may last several steps instead |
+| Climbing also costs potential energy | Climbing uses hover power; potential energy is left out |
+| Town of 4.2 x 2.1 m, two road networks, a narrow flight corridor, 8 cars | Same size and idea; the street plan, heights and separations are ours |
+| Flying 0.3 m/s at 7.83 W, driving 0.1 m/s at 0.60 W | Same values |
+| Suggested future work: robots that travel to a place, collect data and return | `observe.py`, see below |
+
+The all-at-once ILP leaves out moves that would cost a vehicle more than a set margin above its cheapest trip. If the
+best plan found stays inside that margin, it is optimal for the chosen clock step and time limit; otherwise the margin
+grows and it is solved again.
+
+## Reach, observe, return
+
+Flying cars start from one base. An ILP chooses observation posts on the roads that together see the most open ground
+(0.6 m camera range; buildings block the view). The cars take the posts, all watch for 5 seconds, move to the next posts,
+and go home. A new trip starts only when every car has finished watching. The checker then examines the complete mission.
+It observes places. The model contains no people or vehicles to follow.
+
+## Measured results
+
+Generated test problems, 23 December 2026, single-threaded solver. "Safe" is the independent checker's verdict.
+
+**Survey sites** (400 x 300 m, 5 problems per row)
+
+| Drones | Method | Safe | Conflicting pairs | Finish (s) | Solve time (s) |
+|---|---|---|---|---|---|
+| 2 | ILP + SIPP | 5/5 | 0 | 435.5 | 0.5 |
+| 2 | Each drone alone | 2/5 | 3 | 435.5 | 0.2 |
+| 4 | ILP + SIPP | 5/5 | 0 | 279.3 | 6.6 |
+| 4 | Each drone alone | 0/5 | 16 | 278.5 | 4.5 |
+| 8 | ILP + SIPP | 5/5 | 0 | 181.0 | 11.7 |
+| 8 | Each drone alone | 0/5 | 38 | 179.9 | 9.1 |
+
+- Avoiding conflicts delayed the finish by about 1 second at most, on average.
+- ILP shares finished 4 to 6% earlier than equal neighbouring blocks, but used 9 to 17% more total flying time. The ILP aims
+  for the earliest finish, so this is a real trade-off.
+- Most of the solving time is the ILP. It stops after 2,000 search nodes, so its answer is good but not proven best for 4 or
+  more drones.
+
+**Crossing traffic** (random starts and goals, 16 x 16 cells, 3 levels, 10% blocked, 15 problems per row)
+
+| Drones | Solved and safe | Solve time (s) |
+|---|---|---|
+| 10 | 15/15 | 0.3 |
+| 20 | 15/15 | 0.8 |
+| 40 | 15/15 | 2.8 |
+| 60 | 14/15 | 5.0 |
+
+The one failure was reported as "no plan"; no unsafe plan was returned as solved. An earlier run compared SIPP with
+space-time A* using 1-second steps: A* expanded 9 to 130 times more states and finished 8 to 22% later. Much of that delay
+comes from rounding to whole seconds, so smaller steps would narrow it at a higher cost.
+
+**Flying cars** (4.2 x 2.1 m town, 3 layouts per row, 80% weight on energy, clock steps of 0.5 s for the ILP)
+
+| Cars | Planner | Safe | Mission time (s) | Energy (Wh) | Planning time (s) |
+|---|---|---|---|---|---|
+| 4 | One by one (SIPP) | 3/3 | 29.4 | 0.057 | 0.1 |
+| 4 | All at once (ILP) | 3/3, proven optimal | 35.8 | 0.057 | 0.4 to 3.0 |
+| 8 | One by one (SIPP) | 3/3 | 32.2 | 0.113 | 0.3 to 0.4 |
+| 8 | All at once (ILP) | 3/3, proven optimal | 39.7 | 0.113 | 2.3 to 7.0 |
+
+- "Proven optimal" holds for the ILP's own clock. Rounding every move up to whole steps makes its cars slower than SIPP's.
+  Steps of 0.25 s narrow the gap, but one of three 8-car layouts then hit the 30 s limit. The lab uses them for up to 5 cars.
+- This town has little cross traffic. The busy town below was built for the cost comparison with the paper.
+- Mean planning times in the paper were 0.106 s and 1.25 s; hardware and maps differ, so the numbers are not comparable.
+
+**SIPP and ILP in a busy town** (single-lane streets, 12 crossroads, 24 December 2026)
+
+![Extra cost caused by traffic](study/extra-cost.png)
+
+360 random problems: 3 to 8 cars, three energy weights, 20 problems each. Both planners used the same 0.5 s clock, the
+same rule (one car per place) and the same cost formula. All plans passed the independent checker, and no proven ILP plan
+cost more than a SIPP plan. "Extra cost" is the cost above driving alone, the only part a planner can influence.
+
+| 3 to 6 cars, 80 problems per row | SIPP, 1 order | SIPP, best of 20 | ILP | ILP against 1 order | ILP against 20 orders |
+|---|---|---|---|---|---|
+| 60% weight on energy | 1.25 | 0.70 | 0.69 | -45% | -1% |
+| 70% weight on energy | 1.01 | 0.55 | 0.53 | -47% | -3% |
+| 80% weight on energy | 0.68 | 0.38 | 0.37 | -46% | -4% |
+
+- **Planning together nearly halves the cost of traffic** compared with one fixed priority order. Trying 20 orders gets
+  almost all of that gain. For the whole trip, the ILP saves 3 to 4%.
+- **The paper's 91% lower cost is not reproduced.** Maps, cost scales and priority orders differ, so this does not show that
+  the paper is wrong.
+- **Fig. 6 of the paper is reproduced:** with one order, low-priority cars fly over traffic. With 8 cars and a 60% energy
+  weight that happened in 19 of 20 problems, against 13 with the ILP or 20 orders.
+- **The ILP stops scaling at 7 to 8 cars.** All 180 problems with 3 to 5 cars but one were proven optimal, and only 9 of 60
+  with 8 cars. Where the 40 s limit stopped it, its result is the best plan found, which is often SIPP's.
+
+![Planning time](study/planning-time.png)
+
+Every trial had a processor core of its own. The raw numbers are in `docs/study/busy-town.csv`. To repeat them:
+
+```
+docker compose run --rm --no-deps --user root -v ./docs/study:/o --entrypoint python backend -m app.swarm.study --weights 0.6 0.7 0.8 --cars 3 4 5 6 7 8 --limit 40 --workers 20 --out /o/busy-town.csv
+python tools/swarm_study_charts.py docs/study docs/study
+```
+
+Use fewer workers than your computer has cores.
+
+**80 vehicles** (one layout each, SIPP, first safe order; all passed the checker)
+
+| Problem | Planning time (s) | Mission time (s) |
+|---|---|---|
+| Busy crossroads | 1 | 104 |
+| Survey site (equal lane blocks; 58 lanes, so some drones stay parked) | 3 | 133 |
+| Cross the town | 7 | 75 |
+| Crossing paths | 7 | 52 |
+| Reach, observe (2 rounds), return: 98% of the ground | 16 | 194 |
+
+Above 10 vehicles the lab takes the first order that works, so these plans are safe but not the cheapest.
+
+## Order of work
+
+1. **Done:** solver, validator and tests, with a command-line benchmark.
+2. **Done:** mission planning for 2 to 6 drones, live solver view, playback and simulation.
+3. **Done:** flying cars, the paper's ILP, and observation missions, in the Solver lab.
+4. **Done:** 3D view, fleets of up to 80 in the lab, and a repeated SIPP and ILP comparison in a busy town.
+5. Next: CBS + SIPP as an optimal method for more than 8 vehicles.
+
+## Limits to state clearly
+
+- Wind is included in mission plans as one constant value. No band for stronger wind is computed, unlike single-drone routes.
+- Turns and acceleration take no time. Terrain is flat, and buildings on real sites are not modelled.
+- One camera spacing serves the whole team: the narrowest camera decides it, so a mixed team may fly more lanes.
+- Launch pads are placed next to the area's launch point, not at the drones' own docks.
+- An organization can run one solver job at a time. Running jobs are lost if the server restarts; stored plans are not.
+- Planning one at a time can miss a solution. A test keeps an example: two drones meeting in a corridor with one side pocket.
+- Trees, ponds and the look of the buildings in the 3D view are decoration; heights and positions are the solver's.
+- No code sends commands to an aircraft or a robot.

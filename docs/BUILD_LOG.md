@@ -157,3 +157,13 @@ API smoke script. Full results: [FEATURE_STATUS.md](FEATURE_STATUS.md).
 * Change detection unevaluated on real imagery.
 
 See [LIMITATIONS_AND_SECURITY.md](LIMITATIONS_AND_SECURITY.md).
+
+## Realistic demo pictures and visual refresh (2026-12-23)
+
+**Built.** AI-generated (Google Gemini) site pictures replace the procedural drawing; flood, smoke, clearing and new
+structures are blended in locally so only those areas change. New sign-in page, site cards on the Overview that open
+the map on that area, and refined cards and navigation.
+
+**Issues → fixes.** Cleared soil and white cabins were labelled as smoke; the smoke rule now needs a grey, soft-edged
+region, and bright plain objects with a sharp outline are suggested as construction change. The orange container is
+still mislabelled on purpose, for the review demo.

@@ -161,7 +161,8 @@ def evaluate(db: Session, org_id: str, settings: dict, now: datetime | None = No
                 .order_by(TelemetryReading.recorded_at)
             )
         )
-        if len(rows) < 8:
+        rows = [r for r in rows if r.kind == rows[-1].kind]
+        if len(rows) < 8 or rows[-1].kind not in ("tide", "soil"):
             continue
         field = "level_m" if rows[-1].kind == "tide" else "moisture_pct"
         hist = [float(r.values.get(field, 0)) for r in rows[:-1]]

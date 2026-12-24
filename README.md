@@ -1,10 +1,11 @@
 # Aegis Aerial Intelligence Platform (AAIP) — MVP
 
-A working, full-stack prototype of a geospatial aerial-intelligence platform for **authorised infrastructure
-inspection, environmental monitoring, emergency-response support and protective monitoring of an operator's own
-facilities**. It unifies drone, camera, sensor and weather data into one operational picture, plans missions with a
-transparent simulator, detects visual change between inspections, raises explainable risk indicators, and produces
-traceable intelligence reports — with humans approving every consequential decision.
+AAIP is a working prototype for monitoring critical sites, from solar fields and sea walls to ports, borders and
+defence facilities. It compares possible drone routes, finds what changed between flights and builds an evidence
+report. A person approves every mission and reviews every finding.
+
+It is for authorised operators watching over their own sites. It does not identify or track people, choose targets,
+support weapons or control aircraft; see [Use boundaries](#use-boundaries).
 
 > **Everything in the demo is fictional and synthetic.** "Calder Point Coastal Power & Utilities Station" does not
 > exist; it is placed at 30°N 140°W in open ocean. No real aircraft, camera or external service is connected, and no
@@ -17,7 +18,7 @@ traceable intelligence reports — with humans approving every consequential dec
 
 | Module | Highlights |
 |---|---|
-| **A · Unified dashboard** | DB-derived overview metrics · Leaflet map with synthetic basemap + optional OSM tiles, 12 layers, search/time/category/status/source filters · timeline synchronised with the map, including **data-gap detection** · 13 data sources via mock adapters with live / delayed / stale / offline / unavailable health · observations & events with provenance, **duplicate flagging (never deletion)** and **conflict detection that preserves both accounts** |
+| **A · Unified dashboard** | DB-derived overview metrics · Leaflet map with an AI-generated basemap + optional OSM tiles, 12 layers, search/time/category/status/source filters · timeline synchronised with the map, including **data-gap detection** · 13 data sources via mock adapters with live / delayed / stale / offline / unavailable health · observations & events with provenance, **duplicate flagging (never deletion)** and **conflict detection that preserves both accounts** |
 | **B · Mission support** | 11-field wizard with client + server validation · planner comparing 4–5 candidate routes (lawnmower E-W/N-S/aligned, perimeter, 2-aircraft split) with wind-triangle timing, battery bands, restricted-zone clipping and detours, coverage-gap polygons, and every assumption listed · editable safety/contingency checklists · Draft → Awaiting Review → Approved → Simulated In Progress → Completed → Report Generated with **separation of duties** · evidence-citing assistant (deterministic rules engine; optional LLM rephrasing whose citations are validated) |
 | **C · Predictive awareness** | OpenCV change detection (ECC co-registration, Lab normalisation, region extraction, heuristic categories) with before/after slider, heatmap and analyst annotations · accept / reject / recategorise with the original machine result preserved · three rule-based risk indicators with **input-completeness bands**, missing/stale input handling and historical / current / projected separation · 8 configurable alert rules |
 | **Shared** | 13-section report builder with per-record provenance, PDF (map snapshot + imagery) / CSV / JSON export · multi-tenant RBAC (5 roles, 17 permissions) · audit log · settings & retention · customer-feedback workflow |
@@ -56,7 +57,7 @@ python3.13 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 export AAIP_DATABASE_URL=postgresql+psycopg://aaip:aaip_dev_password@localhost:5432/aaip
 alembic upgrade head
-python -m app.seed.scenario          # fictional demo data (~15 s: renders synthetic imagery)
+python -m app.seed.scenario          # fictional demo data (~15 s: prepares the demo imagery)
 uvicorn app.main:app --port 8000     # API + synthetic simulator; docs at http://localhost:8000/api/docs
 
 # 3. frontend (new terminal)
@@ -92,6 +93,10 @@ cd frontend && npx playwright install chromium && npx playwright test   # screen
 
 | Doc | Contents |
 |---|---|
+| [docs/PLATFORM_GUIDE.md](docs/PLATFORM_GUIDE.md) | **Start here:** what the platform is, key terms, modules, roles and how to run it |
+| [docs/HANDS_ON.md](docs/HANDS_ON.md) | Exercises: learn to run every part yourself |
+| [docs/MULTI_DRONE_PLANNING.md](docs/MULTI_DRONE_PLANNING.md) | Collision-free planning for drone teams (SIPP and ILP), the 3D Solver Lab with up to 80 simulated flying cars, and the study results |
+| [docs/REAL_DATA.md](docs/REAL_DATA.md) | Connect real photos, sensors, flight logs and cameras |
 | [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) | 12-step product walkthrough with screenshots |
 | [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md) | Working / mocked / not-implemented table and the acceptance checklist (Passed / Failed / Not implemented / Not verified) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modular monolith, data model, methods (planner, change detection, forecasting, assistant), key design decisions, adding a real integration |
@@ -109,7 +114,7 @@ backend/   FastAPI app (app/), Alembic migrations, tests, Dockerfile
                   imagery & analysis, reports/audit/settings
   app/services/   planner, imaging (OpenCV), forecasting, alerts, correlation (dedup/conflicts), adapters,
                   simulator, assistant, reports (PDF/CSV/JSON), freshness, storage, security, audit
-  app/seed/       fictional geography, procedural imagery renderer, demo scenario
+  app/seed/       fictional geography, two fictional sites (utility, secure depot) with AI-generated pictures, demo scenario
 frontend/  Next.js 16 + React 19 + Tailwind 4 app (src/app), Leaflet map, Playwright journey (e2e/)
 deploy/    environment profiles (demo / staging / production)
 docs/      documentation, screenshots, OpenAPI spec

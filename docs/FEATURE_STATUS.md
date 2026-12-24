@@ -18,11 +18,11 @@ README exactly.
 | Migrations on an empty database | `alembic upgrade head` (0001 → 0002) | Passed |
 | Migrations down/up on a populated schema | test session start (`downgrade base` → `upgrade head`) | Passed |
 | Fictional seed | `python -m app.seed.scenario` (~15 s) | Passed |
-| Backend tests | `pytest -q` | **65 passed**, 0 failed |
+| Backend tests | `pytest -q` | **159 passed**, 0 failed (24 December 2026, run in parts) |
 | Backend lint (incl. bandit security rules) | `ruff check . && ruff format --check .` | Passed |
 | Frontend lint / types / production build | `npm run lint && npx tsc --noEmit && npm run build` | Passed |
 | Production dependency audit | `npm audit --omit=dev` | 0 vulnerabilities |
-| Browser journey (12 steps + auth + audit) | `npx playwright test` against `npm start` + `uvicorn` | **14 passed**, 0 failed |
+| Browser journey (12 steps + auth + audit) | `npx playwright test` against `npm start` + `uvicorn` | **19 passed**, 0 failed, with the drone-team and Solver Lab tests (24 December 2026, against the Docker build) |
 | API smoke script (all routers, multi-role) | development script (not in the repo), fresh seed | 0 failures |
 | Docker images | `docker compose up --build` | **Passed in CI** (not buildable in the dev sandbox itself — Docker Hub was blocked there; `docker compose config` validated locally) |
 | CI workflow | `.github/workflows/ci.yml` (backend, frontend, docker, e2e jobs) | **Passed.** All 4 jobs green on `samijaved217/aaip`, main branch, 13 Oct 2026 |
@@ -44,7 +44,7 @@ README exactly.
 | 11 | Conflicting reports are visible | **Passed** | `test_conflicting_report_detected_and_preserved`; E2E step 7 |
 | 12 | A mission can be created, edited, reviewed and simulated | **Passed** | `test_lifecycle_with_separation_of_duties` (create → submit → reject → edit → resubmit → approve → simulate → complete → report), `test_author_cannot_approve_own_plan`, `test_checklist_edit_and_cancel`; E2E steps 8–9 |
 | 13 | Route and battery estimates show their assumptions | **Passed** | `test_create_compares_routes_with_assumptions`, `test_wind_band_brackets_estimate`, `test_battery_reserve_and_wind_checks`, `test_missing_weather_is_flagged`; E2E step 9 (assumptions panel, assistant answer) |
-| 14 | Image comparison produces a usable result | **Passed** (synthetic imagery) | `test_run_comparison_via_api`, `test_image_comparison_detects_flood`, `test_identical_images_have_no_change`, `test_misregistration_is_corrected`; E2E steps 5–6. Accuracy on real imagery is **unmeasured** |
+| 14 | Image comparison produces a usable result | **Passed** (AI-generated demo imagery) | `test_run_comparison_via_api`, `test_image_comparison_detects_flood`, `test_identical_images_have_no_change`, `test_misregistration_is_corrected`; E2E steps 5–6. Accuracy on real imagery is **unmeasured** |
 | 15 | Forecasts show inputs, limitations and uncertainty | **Passed** | `test_forecasts_explain_inputs_and_uncertainty`, `test_forecast_band_widens_with_missing_inputs`, `test_stale_inputs_are_marked`; E2E step 10 |
 | 16 | Findings can be verified, rejected or annotated | **Passed** | `test_finding_review_preserves_original` (recategorise + accept), `test_finding_reject_and_needs_more_evidence`, `test_analyst_annotation_is_marked`; E2E step 11 |
 | 17 | Reports generated and downloaded in implemented formats | **Passed** | `test_report_sections_provenance_and_exports` (PDF/CSV/JSON, finalise immutability); E2E step 12 downloads the PDF and checks the `%PDF` header |
@@ -67,10 +67,14 @@ operations — accuracy on real imagery is unmeasured, and the commercial assump
 | Feature | Status | Notes |
 |---|---|---|
 | Overview metrics, alerts, source health | Working | All counts from SQL |
-| Operational map (Leaflet), 12 layers, filters, marker → record | Working | Synthetic basemap; optional OSM tiles show only open ocean |
+| Operational map (Leaflet), 12 layers, filters, marker → record | Working | AI-generated basemap; optional OSM tiles show only open ocean |
 | Intelligence timeline synced with map, data-gap detection, CSV/JSON export | Working | |
 | Data sources & fleet health (live/delayed/stale/offline/unavailable/static/on-demand) | Working / **Mocked** data | 13 sources via mock adapters; thresholds are org settings |
 | Drone telemetry, fixed cameras, weather, tide gauge, soil sensor, municipal feed | **Mocked** | Simulator thread, demo orgs only; adapter interface documented for real integrations |
+| Real photos: GPS, capture time and camera read from the file; shown on the map; multi-file upload | Working | Metadata is editable by anyone, so it is recorded as coming from the file |
+| Real sensors, weather stations and drone positions (device key + HTTP) | Working | Tested with generated readings, not field hardware; see [REAL_DATA.md](REAL_DATA.md) |
+| CSV import of readings and flight logs, with a check before import | Working | 10 MB / 50,000 rows |
+| Camera feeds | **Partial** | Snapshots every few seconds via `tools/camera_bridge.py`; no continuous video |
 | Regional fire-service feed | Not configured (deliberate) | Demonstrates "unavailable" handling |
 | Observations: create, provenance, information class, review workflow | Working | Human reports can't be entered as observed fact |
 | Duplicate detection (flag, never delete) and resolution | Working | PostGIS distance + time + text similarity |
@@ -96,7 +100,7 @@ operations — accuracy on real imagery is unmeasured, and the commercial assump
 
 | Feature | Status | Notes |
 |---|---|---|
-| OpenCV change detection (ECC alignment, Lab normalisation, regions, heatmap) | Working on synthetic imagery | Real imagery accuracy unmeasured; no thermal radiometry |
+| OpenCV change detection (ECC alignment, Lab normalisation, regions, heatmap) | Working on AI-generated demo imagery | Real imagery accuracy unmeasured; no thermal radiometry |
 | Heuristic change categories | **Partial** | Transparent colour/edge rules; the demo shows one wrong label on purpose |
 | Finding review: accept / reject / needs evidence / recategorise / annotate, original preserved | Working | |
 | Risk indicators (flood, fire weather, infrastructure) with input-completeness bands | Working | Uncalibrated rule scores, not predictions |

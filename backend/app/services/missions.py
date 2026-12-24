@@ -7,6 +7,7 @@ command is ever sent to an aircraft and there is no code path that could.
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from datetime import UTC, datetime
 
 from shapely.geometry import LineString
@@ -53,6 +54,12 @@ def route_line(route: MissionRoute) -> LineString:
     return merged
 
 
+def simulated_aircraft(mission: Mission, route: MissionRoute | None) -> set[str]:
+    """Ids of the aircraft that take part in the mission's selected plan."""
+    team = (route.metrics.get("team") if route else None) or {}
+    return {d["aircraft_id"] for d in team.get("drones", [])} or {mission.aircraft_id}
+
+
 def simulation_state(mission: Mission, route: MissionRoute | None, now: datetime | None = None) -> dict:
     sim = mission.simulation or {}
     if not sim.get("started_at") or route is None:
@@ -64,6 +71,8 @@ def simulation_state(mission: Mission, route: MissionRoute | None, now: datetime
     else:
         elapsed = (now - started).total_seconds() * sim.get("speedup", 30)
         progress = min(1.0, elapsed / max(sim.get("duration_s", 1), 1))
+    if route.metrics.get("team"):
+        return _team_state(mission, route, sim, progress)
     line = route_line(route)
     proj = LocalProjection(line.centroid.y, line.centroid.x)
     local = proj.to_local(line)
@@ -83,11 +92,55 @@ def simulation_state(mission: Mission, route: MissionRoute | None, now: datetime
     }
 
 
+def _team_state(mission: Mission, route: MissionRoute, sim: dict, progress: float) -> dict:
+    """Positions of every drone at the same moment of the timed plan."""
+    team = route.metrics["team"]
+    t = progress * team["duration_s"]
+    drones = []
+    for d in team["drones"]:
+        path = d["path"]
+        i = max(1, min(bisect_right([w[0] for w in path], t), len(path) - 1))
+        a, b = path[i - 1], path[min(i, len(path) - 1)]
+        u = min(1.0, max(0.0, (t - a[0]) / (b[0] - a[0]))) if b[0] > a[0] else 1.0
+        lat, lon, alt = (p + u * (q - p) for p, q in zip(a[1:], b[1:], strict=True))
+        end = path[-1][0]
+        drones.append(
+            {
+                "aircraft_id": d["aircraft_id"],
+                "callsign": d["callsign"],
+                "position": {"lat": lat, "lon": lon},
+                "alt_m": round(alt, 1),
+                # energy is spread evenly over the drone's own mission time
+                "battery_pct": round(100 - d["battery_used_pct"] * (min(1.0, t / end) if end else 1.0), 1),
+                "finished": t >= end,
+            }
+        )
+    lead = next((d for d in drones if d["aircraft_id"] == mission.aircraft_id), drones[0])
+    return {
+        "active": mission.status == "Simulated In Progress",
+        "progress": round(progress, 4),
+        "position": lead["position"],
+        "battery_pct": lead["battery_pct"],
+        "drones": drones,
+        "elapsed_sim_min": round(t / 60, 1),
+        "planned_min": round(team["duration_s"] / 60, 1),
+        "speedup": sim.get("speedup", 30),
+        "finished": progress >= 1.0,
+        "label": "SIMULATED — no aircraft is being controlled",
+    }
+
+
+def _band(m: dict) -> str:
+    r = m.get("battery_range_pct")
+    return f"wind band {r}" if r else "no wind band computed"
+
+
 def build_checklist(db: Session, mission: Mission, settings: dict) -> dict:
     ac = db.get(AircraftProfile, mission.aircraft_id)
     route = db.get(MissionRoute, mission.selected_route_id) if mission.selected_route_id else None
     m = route.metrics if route else {}
     cons = {c.kind: c for c in mission.constraints}
+    team = [d["callsign"] for d in (m.get("team") or {}).get("drones", [])]
     reserve = cons.get("battery_reserve_pct").value if cons.get("battery_reserve_pct") else 25
     wx = db.scalars(
         select(DataSource).where(DataSource.org_id == mission.org_id, DataSource.source_type == "weather")
@@ -112,6 +165,15 @@ def build_checklist(db: Session, mission: Mission, settings: dict) -> dict:
                     f"Aircraft {ac.callsign} ({ac.name}) airworthiness and maintenance status confirmed"
                     if ac
                     else "Aircraft assigned"
+                ),
+                *(
+                    [
+                        item(f"Every drone in the team confirmed ready: {', '.join(team)}"),
+                        item("One remote pilot, or an authorised multi-drone arrangement, assigned per drone"),
+                        item("Launch pads marked and spaced as planned; take-off order and times briefed"),
+                    ]
+                    if team
+                    else []
                 ),
                 item("Remote pilot qualification and currency confirmed for this operation type"),
                 item("Site access permission and facility notification completed"),
@@ -139,7 +201,7 @@ def build_checklist(db: Session, mission: Mission, settings: dict) -> dict:
             "title": "Battery reserve verification",
             "items": [
                 item(
-                    f"Simulated battery use {m.get('battery_used_pct', '?')}% (wind band {m.get('battery_range_pct', '?')}); "
+                    f"Simulated battery use {m.get('battery_used_pct', '?')}% ({_band(m)}); "
                     f"required reserve {reserve:.0f}% — confirm with actual pack state of charge"
                 ),
                 item("Battery cycle count / health within manufacturer limits; packs temperature-conditioned"),
@@ -211,7 +273,9 @@ def build_summary(db: Session, mission: Mission) -> dict:
         "label": "POST-MISSION SUMMARY — SIMULATION",
         "mission_id": mission.id,
         "area": area.name if area else None,
-        "aircraft": ac.callsign if ac else None,
+        "aircraft": ", ".join(d["callsign"] for d in m["team"]["drones"])
+        if m.get("team")
+        else (ac.callsign if ac else None),
         "route": {"id": route.id, "name": route.name} if route else None,
         "planned": {
             k: m.get(k)
@@ -270,12 +334,28 @@ def constraint_value(mission: Mission, kind: str, default: float | None = None) 
     return default
 
 
-def compute_routes(db: Session, mission: Mission, settings: dict) -> list[MissionRoute]:
-    """Run the planning simulator and replace the mission's candidate routes."""
+def performance(ac: AircraftProfile):
+    from app.services import planner
+
+    return planner.Aircraft(
+        ac.callsign,
+        ac.airframe,
+        ac.cruise_speed_mps,
+        ac.max_flight_time_min,
+        ac.battery_capacity_wh,
+        ac.cruise_power_w,
+        ac.hover_power_w,
+        ac.climb_rate_mps,
+        ac.max_wind_mps,
+        ac.camera_hfov_deg,
+    )
+
+
+def plan_request(db: Session, mission: Mission, settings: dict):
+    """Everything the planners need to know about a mission."""
     from shapely.geometry import Polygon
 
     from app.services import planner
-    from app.services.geo import to_geom
 
     area = db.get(MonitoredArea, mission.area_id)
     ac = db.get(AircraftProfile, mission.aircraft_id)
@@ -288,22 +368,11 @@ def compute_routes(db: Session, mission: Mission, settings: dict) -> list[Missio
     ]
     launch = area.launch_point or {"lat": aoi.centroid.y, "lon": aoi.centroid.x}
     wx = weather_for_planning(db, mission.org_id, settings)
-    req = planner.PlanRequest(
+    return planner.PlanRequest(
         aoi=Polygon(aoi.exterior.coords),
         launch_lat=launch["lat"],
         launch_lon=launch["lon"],
-        aircraft=planner.Aircraft(
-            ac.callsign,
-            ac.airframe,
-            ac.cruise_speed_mps,
-            ac.max_flight_time_min,
-            ac.battery_capacity_wh,
-            ac.cruise_power_w,
-            ac.hover_power_w,
-            ac.climb_rate_mps,
-            ac.max_wind_mps,
-            ac.camera_hfov_deg,
-        ),
+        aircraft=performance(ac),
         altitude_m=constraint_value(mission, "altitude_m", ac.default_altitude_m),
         sidelap_pct=constraint_value(mission, "sidelap_pct", 30),
         max_flight_min=constraint_value(mission, "max_flight_minutes"),
@@ -327,6 +396,14 @@ def compute_routes(db: Session, mission: Mission, settings: dict) -> list[Missio
         ),
         restricted=restricted,
     )
+
+
+def compute_routes(db: Session, mission: Mission, settings: dict) -> list[MissionRoute]:
+    """Run the planning simulator and replace the mission's candidate routes, including any team plan."""
+    from app.services import planner
+    from app.services.geo import to_geom
+
+    req = plan_request(db, mission, settings)
     results = planner.plan(req)
     for r in list(mission.routes):
         db.delete(r)

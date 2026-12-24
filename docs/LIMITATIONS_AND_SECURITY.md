@@ -2,20 +2,27 @@
 
 ## Product and technical limitations
 
-* **All data sources are mock adapters.** No real drone, camera, weather, municipal or fire-service integration
-  exists. The regional fire-service feed is deliberately shown as *not configured*.
-* **Synthetic imagery is simpler than real drone data.** The change-detection pipeline has only been exercised on
-  procedurally rendered images and small uploads. Real imagery needs orthorectification, larger rasters (COG tiling),
+* **Demo data sources are mock adapters.** Real photos, pushed readings, CSV files and camera snapshots can be
+  received ([REAL_DATA.md](REAL_DATA.md)), but this has been tested with generated files and test devices, not yet with
+  field hardware. There is no vendor drone, municipal or fire-service integration. The regional fire-service feed is deliberately shown as *not configured*.
+* **Demo imagery is simpler than real drone data.** The change-detection pipeline has only been exercised on
+  AI-generated demo pictures of a site that does not exist, and on small uploads. Real imagery needs orthorectification, larger rasters (COG tiling),
   radiometric thermal parsing and evaluation against labelled data before any accuracy can be claimed.
 * **Change categories are heuristics** (colour/edge rules). The seeded demo shows one producing a wrong label
-  (orange cabin roof → "fire/smoke"). Magnitude is not a probability; no confidence is reported.
+  (orange shipping container → "fire/smoke"). Magnitude is not a probability; no confidence is reported.
 * **Risk indicators are uncalibrated rule scores** with hand-set thresholds. They rank concern for triage; they are
   not predictions and have no validated accuracy.
 * **Planner is a planning aid, not a flight planner.** No terrain, obstacles, airspace database, battery
   temperature/ageing, or regulatory checks; the two-aircraft split is a naive half split, not an optimised
   multi-agent allocation.
 * **Simulation produces no data.** A simulated mission replays the route; it never creates imagery or observations.
-* **Video** is listed as a source type but video upload/analysis is not implemented.
+* **Video** is received as snapshots every few seconds. Continuous video, video upload and video analysis are not
+  implemented.
+* **Photo metadata is not proof.** GPS position and time are read from the file, which anyone can edit.
+* **Alerts outside demo organisations** are not re-evaluated automatically, because the background job covers demo
+  organisations only.
+* **Device keys** are per source, stored as SHA-256 hashes of random 256-bit keys, and can be replaced at any time. They
+  are only as private as the connection: use HTTPS outside a trusted network.
 * **Not implemented:** S3 storage (extension point raises a clear error), SSO, MFA, password reset, email
   notifications, billing, Korean-language UI, offline/mobile field app, PostGIS raster support.
 * **Single-process assumptions:** rate limiting and the simulator run in-process (one API replica).

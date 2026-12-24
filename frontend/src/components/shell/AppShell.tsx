@@ -13,7 +13,7 @@ import {
   Map as MapIcon,
   MessageSquarePlus,
   Plane,
-  Route,
+  Bot, Route,
   ScrollText,
   Settings,
   Sparkles,
@@ -33,6 +33,7 @@ const NAV = [
   { href: "/operational-picture", label: "Operational Picture", icon: MapIcon },
   { href: "/fleet", label: "Drone & Sensor Fleet", icon: Plane },
   { href: "/missions", label: "Mission Planning", icon: Route },
+  { href: "/solver-lab", label: "Solver Lab", icon: Bot, perm: "mission:edit" },
   { href: "/data-center", label: "Aerial Data Center", icon: Images },
   { href: "/analysis", label: "AI Analysis", icon: Sparkles },
   { href: "/insights", label: "Predictive Insights", icon: BarChart3 },
@@ -89,7 +90,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             return (
               <Link key={n.href} href={n.href}
                 className={cn("flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors",
-                  active ? "bg-accent/12 text-accent" : "text-muted hover:bg-panel-3 hover:text-ink")}>
+                  active ? "bg-accent/12 text-accent shadow-[inset_2px_0_0_var(--color-accent)]" : "text-muted hover:bg-panel-3 hover:text-ink")}>
                 <Icon className="size-4 shrink-0" />
                 <span className="flex-1 truncate">{n.label}</span>
                 {n.badge && !!alerts.data?.total && (
@@ -101,7 +102,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
         <div className="m-2 rounded-md border border-line bg-panel p-2.5 text-[11px] leading-snug text-muted">
           <div className="mb-1 flex items-center gap-1.5"><Cpu className="size-3.5 text-sim" /><span className="font-semibold text-ink">Prototype {me.app.version}</span></div>
-          All data, imagery and scenarios are fictional and simulated. No aircraft is controlled by this software.
+          Demo data, imagery and scenarios are fictional and simulated. No aircraft is controlled by this software.
         </div>
       </aside>
 

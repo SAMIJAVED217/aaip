@@ -29,10 +29,12 @@ def database():
     command.downgrade(cfg, "base")  # proves downgrade works on a populated schema
     command.upgrade(cfg, "head")  # proves migrations build the full schema
     from app.db import SessionLocal
+    from app.seed import secure_site
     from app.seed.scenario import seed
 
     with SessionLocal() as db:
         seed(db)
+        secure_site.seed(db)
     yield
 
 

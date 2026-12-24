@@ -101,12 +101,13 @@ def asset(a: EvidenceAsset) -> dict:
         "area_id": a.area_id,
         "location": latlon(a.location),
         "geo": a.geo,
+        "capture_meta": a.capture_meta,
         "tags": a.tags,
         "is_synthetic": a.is_synthetic,
         "uploaded_by": a.uploaded_by,
         "created_at": iso(a.created_at),
-        "url": f"/api/assets/{a.id}/file",
-        "thumb_url": f"/api/assets/{a.id}/thumb",
+        "url": f"/api/assets/{a.id}/file?v={a.sha256[:12]}",
+        "thumb_url": f"/api/assets/{a.id}/thumb?v={a.sha256[:12]}",
     }
 
 
@@ -251,7 +252,8 @@ def mission(m: Mission, full: bool = False) -> dict:
         )
     else:
         sel = next((r for r in m.routes if r.id == m.selected_route_id), None)
-        d["selected_route_metrics"] = sel.metrics if sel else None
+        # timed team paths are large and only needed on the mission's own page
+        d["selected_route_metrics"] = {k: v for k, v in sel.metrics.items() if k != "team"} if sel else None
     return d
 
 

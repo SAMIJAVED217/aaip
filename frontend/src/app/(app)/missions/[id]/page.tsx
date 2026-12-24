@@ -3,9 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Circle, FileText, Plus, RefreshCcw, Trash2 } from "lucide-react";
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AssistantPanel } from "@/components/domain/Assistant";
+import { TeamPlanner, TeamRouteView, teamRoutes } from "@/components/domain/TeamPlan";
 import { OpsMap } from "@/components/map/OpsMap";
 import { DEFAULT_LAYERS, type MapConfig, type MapData } from "@/components/map/types";
 import {
@@ -15,6 +16,7 @@ import {
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ago, cn, fmtTime, titleCase } from "@/lib/format";
+import { TEAM_COLORS } from "@/lib/team";
 import type { Checklist, MissionDetail, Route, Simulation } from "@/lib/types";
 
 const FLOW = ["Draft", "Awaiting Review", "Approved", "Simulated In Progress", "Completed", "Report Generated"];
@@ -32,8 +34,13 @@ export default function MissionDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const m = q.data;
   const shown = m?.routes.find((r) => r.id === (viewRoute ?? m.selected_route_id)) ?? m?.routes[0];
+  const team = m?.routes.find((r) => r.id === m.selected_route_id)?.metrics.team;
 
   const invalidate = () => { qc.invalidateQueries({ queryKey: ["mission", id] }); qc.invalidateQueries({ queryKey: ["missions"] }); };
+  const teamPlanned = useCallback(async (routeId: string) => {
+    await qc.invalidateQueries({ queryKey: ["mission", id] });
+    setViewRoute(routeId);
+  }, [qc, id]);
   const selectRoute = useMutation({
     mutationFn: (rid: string) => api.post(`/missions/${id}/routes/${rid}/select`),
     onSuccess: () => { toast.success("Route selected"); invalidate(); }, onError: (e) => toast.error(errorMessage(e)),
@@ -50,7 +57,7 @@ export default function MissionDetailPage() {
   return (
     <div className="space-y-4">
       <PageHeader eyebrow={`Mission ${m.id}`} title={m.name}
-        subtitle={<>{titleCase(m.objective_type)} · {m.area.name} · {m.aircraft.callsign} · planned {fmtTime(m.planned_start)}</>}
+        subtitle={<>{titleCase(m.objective_type)} · {m.area.name} · {team ? team.drones.map((d) => d.callsign).join(", ") : m.aircraft.callsign} · planned {fmtTime(m.planned_start)}</>}
         actions={<>
           <StatusBadge status={m.status} />
           {m.status === "Draft" && can("mission:edit") && <Button variant="outline" onClick={() => setEditOpen(true)}>Edit plan</Button>}
@@ -89,7 +96,7 @@ export default function MissionDetailPage() {
 
         <TabsContent value="routes" className="space-y-4">
           <div className="grid gap-4 xl:grid-cols-[1.35fr_1fr]">
-            <Card title={shown ? `Map — ${shown.name}` : "Map"} subtitle="Amber = coverage gaps · red = restricted zones · dashed = transit legs" bodyClassName="p-1.5" className="min-w-0">
+            {shown?.metrics.team ? <TeamRouteView key={shown.id} m={m} route={shown} cfg={cfg.data} feats={feats.data} /> : <Card title={shown ? `Map — ${shown.name}` : "Map"} subtitle="Amber = coverage gaps · red = restricted zones · dashed = transit legs" bodyClassName="p-1.5" className="min-w-0">
               {cfg.data && (
                 <OpsMap config={cfg.data} data={feats.data} height={460}
                   layers={{ ...DEFAULT_LAYERS, observations: false, events: false, sources: false, weather: false, missionRoutes: false, sectors: true, drones: false }}
@@ -97,11 +104,12 @@ export default function MissionDetailPage() {
                   routes={shown ? [{ id: shown.id, coords: shown.path.coordinates, color: "#22d3ee", label: shown.name }] : []}
                   gaps={shown?.metrics.gaps_geojson?.coordinates} />
               )}
-            </Card>
-            <Card title="Why this route?" subtitle={shown?.recommended ? "Recommended by the simulator" : undefined}>
+            </Card>}
+            <Card title="Why this route?" subtitle={shown?.recommended ? "Recommended by the simulator" : shown?.metrics.team ? "Planned for a team; battery is that of the drone using most" : undefined}>
               {shown ? <RouteExplain r={shown} /> : <p className="text-sm text-muted">No routes computed.</p>}
             </Card>
           </div>
+          {m.status === "Draft" && can("mission:edit") && <TeamPlanner m={m} cfg={cfg.data} feats={feats.data} onPlanned={teamPlanned} />}
           <Card title="Candidate route comparison (simulated)" bodyClassName="p-0" className="scroll-mt-20" subtitle={`Weather used: ${
             m.weather_used?.source_name ? `${m.weather_used.source_name} · wind ${m.weather_used.wind_speed_mps} m/s from ${m.weather_used.wind_from_deg}° · ${m.weather_used.age_label} old` : "MISSING — calm air assumed"}`}
             actions={m.status === "Draft" && can("mission:edit") && (
@@ -116,12 +124,13 @@ export default function MissionDetailPage() {
                       <div className="flex items-center gap-1.5 font-medium"><span className="inline-block size-2.5 rounded-full" style={{ background: ROUTE_COLORS[i % 5] }} />{r.name}</div>
                       <div className="mt-0.5 flex gap-1">{r.recommended && <Badge tone="accent">recommended</Badge>}{m.selected_route_id === r.id && <Badge tone="ok">selected</Badge>}</div>
                     </Td>
+                    {r.metrics.distance_m == null ? <Td colSpan={6} className="text-muted">Can&apos;t be flown here: {r.metrics.error ?? "no estimate available"}</Td> : <>
                     <Td className="tabular-nums">{(r.metrics.distance_m / 1000).toFixed(2)} km</Td>
-                    <Td className="tabular-nums">{r.metrics.duration_min} min <span className="text-faint">({r.metrics.duration_range_min?.[0]}–{r.metrics.duration_range_min?.[1]})</span></Td>
-                    <Td className="tabular-nums">{r.metrics.battery_used_pct}% <span className="text-faint">({r.metrics.battery_range_pct?.[0]}–{r.metrics.battery_range_pct?.[1]})</span></Td>
+                    <Td className="tabular-nums">{r.metrics.duration_min} min {r.metrics.duration_range_min && <span className="text-faint">({r.metrics.duration_range_min[0]}–{r.metrics.duration_range_min[1]})</span>}</Td>
+                    <Td className="tabular-nums">{r.metrics.battery_used_pct}% {r.metrics.battery_range_pct && <span className="text-faint">({r.metrics.battery_range_pct[0]}–{r.metrics.battery_range_pct[1]})</span>}</Td>
                     <Td>{r.metrics.reserve_ok ? <Badge tone="ok">{r.metrics.battery_remaining_pct}% left</Badge> : <Badge tone="bad">below {r.metrics.reserve_required_pct}%</Badge>}</Td>
                     <Td className="tabular-nums">{r.metrics.coverage_pct}% {!r.metrics.coverage_ok && <Badge tone="warn">&lt; {r.metrics.required_coverage_pct}%</Badge>}</Td>
-                    <Td className="tabular-nums">{r.metrics.gap_count} · {r.metrics.gap_area_m2} m²</Td>
+                    <Td className="tabular-nums">{r.metrics.gap_count} · {r.metrics.gap_area_m2} m²</Td></>}
                     <Td>{r.feasible ? <Badge tone="ok">yes</Badge> : <Badge tone="bad" title={r.warnings.join("\n")}>no</Badge>}</Td>
                     <Td>{m.status === "Draft" && can("mission:edit") && m.selected_route_id !== r.id && (
                       <Button size="sm" variant="outline" disabled={!r.feasible} onClick={(e) => { e.stopPropagation(); selectRoute.mutate(r.id); }}>Select</Button>)}</Td>
@@ -180,6 +189,7 @@ function RouteExplain({ r }: { r: Route }) {
         ["Swath / spacing", `${r.metrics.swath_m} m / ${r.metrics.lane_spacing_m} m at ${r.metrics.altitude_m} m AGL`],
         ["Lanes / turns", `${r.metrics.survey_lanes} / ${r.metrics.turns}`],
         ["Min ground speed", `${r.metrics.min_groundspeed_mps} m/s (max crosswind ${r.metrics.max_crosswind_mps} m/s)`],
+        ...(r.metrics.team ? [["Separation", `at least ${r.metrics.team.sep_h_m} m sideways or ${r.metrics.team.sep_v_m} m in height${r.metrics.team.min_separation_m ? `; closest ${r.metrics.team.min_separation_m} m at a similar height` : ""}`] as [string, string]] : []),
         ...(r.metrics.per_aircraft ? [["Per aircraft", r.metrics.per_aircraft.map((p, i) => `#${i + 1}: ${p.lanes} lanes, ${p.duration_min} min, ${p.battery_used_pct}%`).join(" · ")] as [string, string]] : []),
       ]} />
       {r.warnings.length > 0 && <div className="space-y-1">{r.warnings.map((w, i) => <Notice key={i} tone="warn">{w}</Notice>)}</div>}
@@ -280,13 +290,14 @@ function SimulationView({ m, cfg, feats }: { m: MissionDetail; cfg?: MapConfig; 
   const sim = useQuery({ queryKey: ["simulation", m.id], queryFn: () => api.get<Simulation>(`/missions/${m.id}/simulation`), refetchInterval: active ? 2000 : false, initialData: m.simulation });
   const s = sim.data;
   const route = m.routes.find((r) => r.id === m.selected_route_id);
-  const routes = useMemo(() => route ? [{ id: route.id, coords: route.path.coordinates, color: "#f472b6", label: route.name }] : [], [route]);
+  const routes = useMemo(() => route?.metrics.team ? teamRoutes(route.metrics.team) : route ? [{ id: route.id, coords: route.path.coordinates, color: "#f472b6", label: route.name }] : [], [route]);
   return (
     <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
       <Card title="Simulated execution" subtitle={s?.label} bodyClassName="p-1.5" actions={<SimBadge />}>
         {cfg && <OpsMap config={cfg} data={feats} height={440} focusPolygon={m.area.boundary.coordinates[0]}
           layers={{ ...DEFAULT_LAYERS, observations: false, events: false, sources: false, weather: false, missionRoutes: false, drones: false }}
-          routes={routes} simPosition={s?.position ? { ...s.position, label: m.aircraft.callsign } : null} />}
+          routes={routes} vehicles={s?.drones?.map((d, i) => ({ id: d.callsign, ...d.position, color: TEAM_COLORS[i % 10], note: `${d.alt_m} m` }))}
+          simPosition={s?.position && !s.drones ? { ...s.position, label: m.aircraft.callsign } : null} />}
       </Card>
       <Card title="Progress">
         {!route ? <p className="text-sm text-muted">Select and approve a route first.</p> : !s || (!s.active && s.progress === 0) ? (
@@ -295,7 +306,8 @@ function SimulationView({ m, cfg, feats }: { m: MissionDetail; cfg?: MapConfig; 
           <div className="space-y-3">
             <div className="flex items-center gap-2"><Meter value={s.progress * 100} tone={s.finished ? "ok" : "accent"} className="flex-1" /><span className="tabular-nums text-sm">{Math.round(s.progress * 100)}%</span></div>
             <KV items={[["Simulated elapsed", `${s.elapsed_sim_min} / ${s.planned_min} min`], ["Speed-up", `${s.speedup}×`],
-              ["Simulated battery", `${s.battery_pct}%`], ["Position", s.position ? `${s.position.lat.toFixed(5)}, ${s.position.lon.toFixed(5)}` : "—"],
+              ...(s.drones ? s.drones.map((d) => [d.callsign, `${d.finished ? "landed" : `${d.alt_m} m high`} · battery ${d.battery_pct}%`] as [string, string]) : [
+                ["Simulated battery", `${s.battery_pct}%`], ["Position", s.position ? `${s.position.lat.toFixed(5)}, ${s.position.lon.toFixed(5)}` : "—"]] as [string, string][]),
               ["State", s.finished ? "Replay finished — mark as completed" : active ? "Replaying route" : m.status]]} />
             {s.finished && active && <Notice tone="ok">Simulation finished. Use “Complete” in the header to record completion and generate the post-mission summary.</Notice>}
           </div>

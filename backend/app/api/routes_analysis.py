@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api import serial
-from app.api.deps import client_ip, org_settings, owned, require
+from app.api.deps import client_ip, org_settings, owned, picture_response, require
 from app.db import get_db
 from app.domain import CHANGE_CATEGORIES
 from app.errors import ApiError
@@ -27,8 +27,9 @@ from app.models import (
 )
 from app.schemas import AnnotationCreate, ComparisonCreate, FindingReview, ForecastReview, ForecastRun
 from app.services import alerts as alert_rules
-from app.services import analysis, audit, forecasting
+from app.services import analysis, audit, forecasting, photo_meta
 from app.services.assets import UploadRejected, store_image, thumbnail
+from app.services.geo import point
 from app.services.ratelimit import limiter
 from app.services.storage import get_storage
 
@@ -75,22 +76,20 @@ def get_asset(asset_id: str, user: User = Depends(require("dashboard:view")), db
 
 
 @router.get("/assets/{asset_id}/file", response_class=Response)
-def asset_file(asset_id: str, user: User = Depends(require("dashboard:view")), db: Session = Depends(get_db)):
+def asset_file(
+    asset_id: str, request: Request, user: User = Depends(require("dashboard:view")), db: Session = Depends(get_db)
+):
     a = owned(db, EvidenceAsset, asset_id, user, "Asset")
-    return Response(
-        get_storage().get(a.storage_key),
-        media_type=a.content_type,
-        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
-    )
+    return picture_response(request, a.sha256, lambda: get_storage().get(a.storage_key), a.content_type)
 
 
 @router.get("/assets/{asset_id}/thumb", response_class=Response)
-def asset_thumb(asset_id: str, user: User = Depends(require("dashboard:view")), db: Session = Depends(get_db)):
+def asset_thumb(
+    asset_id: str, request: Request, user: User = Depends(require("dashboard:view")), db: Session = Depends(get_db)
+):
     a = owned(db, EvidenceAsset, asset_id, user, "Asset")
-    return Response(
-        thumbnail(get_storage().get(a.storage_key)),
-        media_type="image/jpeg",
-        headers={"Cache-Control": "private, max-age=86400"},
+    return picture_response(
+        request, f"thumb-{a.sha256}", lambda: thumbnail(get_storage().get(a.storage_key)), "image/jpeg"
     )
 
 
@@ -111,7 +110,7 @@ async def upload_asset(
     user: User = Depends(require("imagery:upload")),
     db: Session = Depends(get_db),
 ):
-    ok, retry = limiter.check(f"upload:{user.id}", 20, 60)
+    ok, retry = limiter.check(f"upload:{user.id}", 60, 60)
     if not ok:
         raise ApiError(429, "rate_limited", f"Upload rate limit reached; retry in {retry:.0f} s")
     if area_id:
@@ -125,6 +124,27 @@ async def upload_asset(
             raise ApiError(422, "validation_error", "Provide all four bounds with north > south and east > west")
         geo = {"north": north, "south": south, "east": east, "west": west}
     data = await file.read()
+    meta = photo_meta.read(data)
+    position = {"lat": meta["lat"], "lon": meta["lon"]} if "lat" in meta and not geo else None
+    from_file = []
+    if captured_at is None and "captured_at" in meta:
+        captured_at = datetime.fromisoformat(meta["captured_at"])
+        from_file.append("captured_at")
+    if position:
+        from_file.append("location")
+        if not area_id:
+            area_id = db.scalar(
+                select(MonitoredArea.id)
+                .where(
+                    MonitoredArea.org_id == user.org_id,
+                    MonitoredArea.kind == "monitored",
+                    func.ST_Covers(MonitoredArea.boundary, point(**position)),
+                )
+                .order_by(MonitoredArea.id)
+                .limit(1)
+            )
+            if area_id:
+                from_file.append("area_id")
     try:
         a = store_image(
             db,
@@ -136,6 +156,8 @@ async def upload_asset(
             data_source_id=data_source_id,
             area_id=area_id,
             geo=geo,
+            position=position,
+            capture_meta={**meta, "used_from_file": from_file} if meta else None,
             tags=["uploaded"],
             is_synthetic=False,
             uploaded_by=user.id,

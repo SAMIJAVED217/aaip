@@ -16,7 +16,8 @@ export type MapData = {
   restricted: Area[];
   assets: { id: string; name: string; type: string; lat: number; lon: number; area_id: string }[];
   sources: { id: string; name: string; source_type: string; location: LatLon | null; health: Health; is_simulated: boolean }[];
-  drones: { callsign: string; state: string; battery_pct: number; position: LatLon | null; recorded_at: string; mission_id?: string; progress?: number }[];
+  drones: { callsign: string; state: string; battery_pct: number; position: LatLon | null; recorded_at: string; mission_id?: string; progress?: number; simulated: boolean }[];
+  photos: { id: string; title: string; captured_at: string | null; location: LatLon; thumb_url: string }[];
   observations: Observation[];
   events: EventRec[];
   weather: (Record<string, unknown> & { location: LatLon | null; recorded_at: string }) | null;
@@ -32,6 +33,7 @@ export type MapLayers = {
   assets: boolean;
   sources: boolean;
   drones: boolean;
+  photos: boolean;
   observations: boolean;
   events: boolean;
   weather: boolean;
@@ -49,6 +51,7 @@ export const DEFAULT_LAYERS: MapLayers = {
   assets: true,
   sources: true,
   drones: true,
+  photos: true,
   observations: true,
   events: true,
   weather: true,

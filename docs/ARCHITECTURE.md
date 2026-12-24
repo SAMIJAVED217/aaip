@@ -28,7 +28,7 @@ extracted later without rewriting callers.
 
 ## Data model
 
-27 tables (Alembic migrations `0001`, `0002`). Every tenant-owned table carries `org_id`; IDs are prefixed strings
+27 tables (Alembic migrations `0001` to `0003`). Every tenant-owned table carries `org_id`; IDs are prefixed strings
 (`OBS-…`, `EVT-…`, `MSN-…`) so they can be cited in reports and assistant answers. Geometry is WGS84 (SRID 4326)
 with GiST indexes.
 
@@ -92,8 +92,8 @@ difference (lightness ×0.5) → blur → threshold → morphology → connected
 **change magnitude** (normalised mean difference, explicitly not a probability; `confidence` stays empty) and a
 category *suggestion* from transparent colour/edge rules (e.g. desaturated + brighter + softer edges ⇒ smoke-like).
 Limitations (lighting, parallax, resolution, weather, residual misalignment) are returned with every result. The
-seeded generation-block comparison deliberately produces a false "fire/smoke" suggestion on an orange site-cabin
-roof, which the demo corrects through analyst recategorisation.
+seeded generation-block comparison deliberately produces a false "fire/smoke" suggestion on an orange shipping
+container, which the demo corrects through analyst recategorisation.
 
 ### Risk indicators (`services/forecasting.py`)
 Score = Σ wᵢ·sᵢ / Σ wᵢ over available inputs, each sᵢ from a documented piecewise-linear rule. The **band** is
@@ -142,5 +142,5 @@ and JSON. Finalising requires analyst conclusions and makes the report immutable
 | Magnitude, not confidence; bands, not CIs | No calibrated model exists yet — fake precision would mislead | Users must learn the distinction (UI explains it) |
 | Flag duplicates, preserve conflicts | Evidence integrity; auditors can reconstruct decisions | Analysts do more triage |
 | Cookie session via same-origin proxy | No tokens in JS, CSRF limited by SameSite=Lax + JSON | API clients use the bearer token instead |
-| Fictional facility in open ocean | Demo can use real-world coordinates/tiles without depicting a real place | OSM tiles show only sea; synthetic basemap carries the scene |
-| Procedurally rendered imagery | Change detection runs on real pixels with known injected changes | Synthetic imagery is simpler than real drone data |
+| Fictional facility in open ocean | Demo can use real-world coordinates/tiles without depicting a real place | OSM tiles show only sea; AI-generated basemap carries the scene |
+| AI-generated site pictures (Google Gemini), changes blended in locally | Realistic to look at, and change detection runs on pixels with known changes | Two dates share the same base picture, so they are easier to compare than two real flights |

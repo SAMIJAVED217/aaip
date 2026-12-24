@@ -1,0 +1,120 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const SHOTS = process.env.E2E_SCREENSHOT_DIR;
+
+async function login(page: Page, email: string) {
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill("demo-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/login"));
+}
+const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
+
+test("several drones are planned live, checked and played back", async ({ page, browser }) => {
+  await login(page, "operator@harborline.demo");
+  const made = await page.request.post("/api/missions", {
+    data: {
+      name: "Browser team mission", objective_type: "infrastructure_inspection", objective: "Inspect the seawall service road for standing water",
+      area_id: "AREA-COAST", planned_start: new Date(Date.now() + 3 * 3600_000).toISOString(), aircraft_id: "UAV-001", required_coverage_pct: 80,
+    },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  await page.goto(`/missions/${(await made.json()).id}`);
+  const team = page.getByRole("group", { name: "Drones in the team" });
+  await expect(team.getByRole("checkbox").first()).toBeDisabled();
+  const third = team.getByRole("checkbox").nth(2);
+  await third.check();
+  await page.getByRole("button", { name: "Plan 3 drones" }).click();
+  await expect(page.getByTestId("solver-log")).toContainText("ILP shared");
+  await page.waitForTimeout(1500);
+  await shot(page, "team-solving");
+  await expect(page.getByText("Team plan ready")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Map — Team plan — 3 drones/)).toBeVisible();
+  await page.getByRole("slider", { name: "Time in the plan" }).fill("0");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page.getByTestId("playback-clock")).not.toHaveText(/^0:00/);
+  await page.waitForTimeout(6000);
+  await shot(page, "team-playing");
+  await expect(page.getByText("Closest pair at a similar height now").or(page.getByText("All drones are separated by height"))).toBeVisible();
+
+  // the usual review applies: another person approves, then the simulation moves every drone
+  await page.getByRole("row", { name: /Team plan/ }).getByRole("button", { name: "Select" }).click();
+  await expect(page.getByText("Route selected")).toBeVisible();
+  const url = `/api${new URL(page.url()).pathname}/transition`;
+  expect((await page.request.post(url, { data: { action: "submit", note: "" } })).status()).toBe(200);
+  const boss = await (await browser.newContext()).newPage();
+  await login(boss, "supervisor@harborline.demo");
+  expect((await boss.request.post(url, { data: { action: "approve", note: "" } })).status()).toBe(200);
+  expect((await page.request.post(url, { data: { action: "start_simulation", note: "" } })).status()).toBe(200);
+  await page.reload();
+  await expect(page.getByText(/m high · battery/)).toHaveCount(3);
+  await page.waitForTimeout(2500);
+  await shot(page, "team-simulation");
+});
+
+test("solver lab: reach, observe, return", async ({ page }) => {
+  await login(page, "operator@harborline.demo");
+  await page.getByRole("link", { name: "Solver Lab" }).click();
+  await page.getByRole("button", { name: "Run the solver" }).click();
+  await expect(page.getByTestId("solver-log")).toContainText("observation posts");
+  await page.waitForTimeout(2500);
+  await shot(page, "lab-solving");
+  await expect(page.getByText("checked: safe")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("lab-vehicle")).toHaveCount(6);
+  await page.waitForTimeout(6000);
+  await shot(page, "lab-observing");
+  // the 3D picture moves with the plan, can follow one vehicle, and the flat map stays available
+  const stage = page.getByTestId("lab-3d");
+  await page.getByTestId("lab-vehicle").first().click();
+  const before = await stage.screenshot();
+  await page.waitForTimeout(1500);
+  expect((await stage.screenshot()).equals(before)).toBe(false);
+  await shot(page, "lab-follow");
+  await page.getByRole("button", { name: "Flat map" }).click();
+  await expect(page.getByTestId("lab-scene")).toBeVisible();
+  await page.getByRole("button", { name: "3D view" }).click();
+  await expect(stage.locator("canvas")).toBeVisible();
+  const slider = page.getByRole("slider", { name: "Time in the plan" });
+  await slider.press("End");
+  await expect(page.getByTestId("observed")).toHaveText(/^(9\d|100)/);
+});
+
+test("solver lab compares planners and shows conflicts without coordination", async ({ page }) => {
+  await login(page, "operator@harborline.demo");
+  await page.goto("/solver-lab");
+  await page.locator("#lab-scenario").selectOption("busy");
+  await page.locator("#lab-n").fill("4");
+  for (const [method, seen] of [["ilp", "Proven"], ["sipp", "checked: safe"]] as const) {
+    await page.locator("#lab-method").selectOption(method);
+    await page.getByRole("button", { name: "Run the solver" }).click();
+    await page.getByRole("button", { name: "Skip to result" }).click({ timeout: 4_000 }).catch(() => {}); // may already have finished
+    await expect(page.getByText(seen, { exact: false }).first()).toBeVisible({ timeout: 40_000 });
+  }
+  await page.locator("#lab-method").selectOption("independent");
+  await page.locator("#lab-n").fill("8");
+  await page.getByRole("button", { name: "Run the solver" }).click();
+  await expect(page.getByText(/\d+ conflicts/).first()).toBeVisible({ timeout: 60_000 });
+  await shot(page, "lab-compare");
+});
+
+test("viewers don't get the solver lab", async ({ page }) => {
+  await login(page, "viewer@harborline.demo");
+  await expect(page.getByRole("link", { name: "Solver Lab" })).toHaveCount(0);
+  await page.goto("/solver-lab");
+  await expect(page.getByText("Your role can't run the solver")).toBeVisible();
+});
+
+test("solver lab plans and draws eighty flying cars", async ({ page }) => {
+  await login(page, "operator@harborline.demo");
+  await page.goto("/solver-lab");
+  await page.locator("#lab-scenario").selectOption("town");
+  await page.locator("#lab-n").fill("80");
+  await page.getByRole("button", { name: "Run the solver" }).click();
+  await page.getByRole("button", { name: "Skip to result" }).click({ timeout: 30_000 }).catch(() => {});
+  await expect(page.getByText("checked: safe")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("lab-vehicle")).toHaveCount(80);
+  await page.waitForTimeout(6000);
+  await shot(page, "lab-eighty");
+});

@@ -51,7 +51,7 @@ export default function DataCenterPage() {
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {a.is_synthetic && <SimBadge />}{a.kind === "derived" && <Badge tone="model">derived</Badge>}
-                  {a.geo && <Badge tone="info">geo-referenced</Badge>}{a.tags.includes("uploaded") && <Badge tone="accent">uploaded</Badge>}
+                  {a.geo ? <Badge tone="info">geo-referenced</Badge> : a.location && <Badge tone="info">GPS</Badge>}{a.tags.includes("uploaded") && <Badge tone="accent">uploaded</Badge>}
                 </div>
               </div>
             </button>
@@ -64,10 +64,13 @@ export default function DataCenterPage() {
   );
 }
 
+const stem = (f: File) => f.name.replace(/\.[^.]+$/, "").padEnd(3, "_").slice(0, 200);
+
 function UploadDialog({ areas, onClose }: { areas: Area[]; onClose: () => void }) {
   const qc = useQueryClient();
   const sources = useQuery({ queryKey: ["sources"], queryFn: () => api.get<Source[]>("/sources") });
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [done, setDone] = useState(0);
   const [title, setTitle] = useState("");
   const [areaId, setAreaId] = useState("");
   const [sourceId, setSourceId] = useState("");
@@ -75,39 +78,61 @@ function UploadDialog({ areas, onClose }: { areas: Area[]; onClose: () => void }
   const [geo, setGeo] = useState({ north: "", south: "", east: "", west: "" });
   const [err, setErr] = useState<string | null>(null);
   const up = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
+      // one at a time; a retry after an error continues with the photos not yet uploaded
+      const out: Asset[] = [];
+      for (const f of files) {
+        try {
+          out.push(await send(f));
+        } catch (e) {
+          setFiles(files.slice(out.length));
+          setDone(0);
+          throw new Error(`${out.length ? `${out.length} uploaded. ` : ""}${f.name}: ${errorMessage(e)}`);
+        }
+        setDone(out.length);
+      }
+      return out;
+    },
+    onSuccess: (as) => {
+      const located = as.filter((a) => a.location).length;
+      toast.success(as.length === 1 ? `Uploaded ${as[0].id} (sha256 ${as[0].sha256.slice(0, 10)}…)${located ? " · on the map" : ""}` : `Uploaded ${as.length} photos · ${located} on the map`);
+      onClose();
+    },
+    onError: (e) => setErr(errorMessage(e)),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["assets"] }),
+  });
+  const send = (file: File) => {
       const fd = new FormData();
-      fd.append("file", file!);
-      fd.append("title", title);
+      fd.append("file", file);
+      fd.append("title", many ? stem(file) : title);
       if (areaId) fd.append("area_id", areaId);
       if (sourceId) fd.append("data_source_id", sourceId);
       if (captured) fd.append("captured_at", new Date(captured).toISOString());
-      if (Object.values(geo).some(Boolean)) Object.entries(geo).forEach(([k, v]) => fd.append(k, v));
+      if (!many && Object.values(geo).some(Boolean)) Object.entries(geo).forEach(([k, v]) => fd.append(k, v));
       return api.upload<Asset>("/assets", fd);
-    },
-    onSuccess: (a) => { toast.success(`Uploaded ${a.id} (sha256 ${a.sha256.slice(0, 10)}…)`); qc.invalidateQueries({ queryKey: ["assets"] }); onClose(); },
-    onError: (e) => setErr(errorMessage(e)),
-  });
-  const tooBig = file && file.size > 15 * 1024 * 1024;
+  };
+  const many = files.length > 1;
+  const tooBig = files.filter((f) => f.size > 15 * 1024 * 1024);
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} title="Upload aerial imagery" description="Only authorised imagery. PNG, JPEG, TIFF or WebP · max 15 MB · max 40 MP."
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={up.isPending} disabled={!file || title.length < 3 || !!tooBig} onClick={() => up.mutate()}>Upload</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={up.isPending} disabled={!files.length || (!many && title.length < 3) || tooBig.length > 0} onClick={() => { setErr(null); up.mutate(); }}>{up.isPending && many ? `Uploaded ${done} of ${files.length}` : many ? `Upload ${files.length} photos` : "Upload"}</Button></>}>
       <div className="space-y-3">
-        <Field label="Image file" required error={tooBig ? "File exceeds 15 MB" : undefined}>
-          <Input type="file" accept="image/png,image/jpeg,image/tiff,image/webp" onChange={(e) => { setFile(e.target.files?.[0] ?? null); if (!title && e.target.files?.[0]) setTitle(e.target.files[0].name.replace(/\.[^.]+$/, "")); }} className="pt-1.5" />
+        <Notice tone="info">GPS position and capture time are read from each photo when present. Values you enter here are used instead.</Notice>
+        <Field label="Image file" required error={tooBig.length ? `Over 15 MB: ${tooBig.map((f) => f.name).join(", ")}` : undefined}>
+          <Input type="file" multiple accept="image/png,image/jpeg,image/tiff,image/webp" onChange={(e) => { const fs = Array.from(e.target.files ?? []); setFiles(fs); if (!title && fs[0]) setTitle(stem(fs[0])); }} className="pt-1.5" />
         </Field>
-        <Field label="Title" required><Input value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
+        {many ? <p className="text-[12.5px] text-muted">{files.length} photos selected. File names become titles.</p> : <Field label="Title" required><Input value={title} onChange={(e) => setTitle(e.target.value)} /></Field>}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Area"><Select value={areaId} onChange={(e) => setAreaId(e.target.value)}><option value="">—</option>{areas.filter((a) => a.kind === "monitored").map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
           <Field label="Source"><Select value={sourceId} onChange={(e) => setSourceId(e.target.value)}><option value="">—</option>{sources.data?.filter((s) => ["drone_telemetry", "aerial_imagery", "fixed_camera"].includes(s.source_type)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
           <Field label="Captured at (local)"><Input type="datetime-local" value={captured} onChange={(e) => setCaptured(e.target.value)} /></Field>
         </div>
-        <details className="text-[12.5px]"><summary className="cursor-pointer text-muted">Optional geo-reference (north-up bounds, WGS84)</summary>
+        {!many && <details className="text-[12.5px]"><summary className="cursor-pointer text-muted">Optional geo-reference (north-up bounds, WGS84)</summary>
           <div className="mt-2 grid grid-cols-2 gap-2">
             {(["north", "south", "east", "west"] as const).map((k) => <Field key={k} label={k}><Input type="number" step="any" value={geo[k]} onChange={(e) => setGeo({ ...geo, [k]: e.target.value })} /></Field>)}
           </div>
           <p className="mt-1 text-faint">With bounds, detected changes get map locations and areas in m².</p>
-        </details>
+        </details>}
         {err && <Notice tone="bad">{err}</Notice>}
       </div>
     </Modal>
@@ -136,7 +161,10 @@ function AssetDialog({ id, all, onClose }: { id: string; all: Asset[]; onClose: 
           <div className="space-y-3">
             <div className="flex flex-wrap gap-1">{a.is_synthetic && <SimBadge />}<Badge>{a.kind}</Badge>{a.geo && <Badge tone="info">geo-referenced</Badge>}</div>
             <KV className="text-[12px]" items={[
-              ["Captured", fmtTime(a.captured_at)], ["Source", a.source_name ?? "—"], ["Size", `${a.width}×${a.height} px · ${(a.size_bytes / 1024).toFixed(0)} KB`],
+              ["Captured", a.captured_at ? fmtTime(a.captured_at) : a.capture_meta?.local_time ? `${a.capture_meta.local_time} (camera clock, time zone unknown)` : "—"],
+              ["Position", a.location ? `${a.location.lat.toFixed(6)}, ${a.location.lon.toFixed(6)}${a.capture_meta?.used_from_file?.includes("location") ? " (from photo)" : ""}` : "—"],
+              ["Camera", [a.capture_meta?.camera_make, a.capture_meta?.camera_model].filter(Boolean).join(" ") || "—"],
+              ["Altitude", a.capture_meta?.relative_altitude_m != null ? `${a.capture_meta.relative_altitude_m} m above take-off` : a.capture_meta?.altitude_m != null ? `${a.capture_meta.altitude_m} m (GPS)` : "—"], ["Source", a.source_name ?? "—"], ["Size", `${a.width}×${a.height} px · ${(a.size_bytes / 1024).toFixed(0)} KB`],
               ["Type", a.content_type], ["SHA-256", <span key="h" className="mono break-all text-[10.5px]">{a.sha256}</span>],
               ["Ground sample", a.geo?.gsd_m ? `${a.geo.gsd_m} m/px` : "—"],
               ["Bounds", a.geo ? `N ${a.geo.north.toFixed(5)} S ${a.geo.south.toFixed(5)} E ${a.geo.east.toFixed(5)} W ${a.geo.west.toFixed(5)}` : "not geo-referenced"],

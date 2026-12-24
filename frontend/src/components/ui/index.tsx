@@ -72,7 +72,7 @@ export function PageHeader({ title, subtitle, actions, eyebrow }: {
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
         {eyebrow && <div className="mb-0.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-accent">{eyebrow}</div>}
-        <h1 className="text-xl font-semibold tracking-tight text-ink">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
         {subtitle && <p className="mt-0.5 max-w-3xl text-sm text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -85,11 +85,11 @@ export function Card({ title, actions, children, className, bodyClassName, subti
   bodyClassName?: string; subtitle?: React.ReactNode;
 }) {
   return (
-    <section className={cn("rounded-lg border border-line bg-panel", className)}>
+    <section className={cn("overflow-hidden rounded-xl border border-line bg-panel shadow-[0_1px_0_rgb(255_255_255/0.03)_inset,0_8px_24px_-16px_rgb(0_0_0/0.7)]", className)}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2.5">
+        <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
           <div className="min-w-0">
-            <h2 className="truncate text-[13px] font-semibold text-ink">{title}</h2>
+            <h2 className="truncate text-sm font-semibold text-ink">{title}</h2>
             {subtitle && <div className="text-[11px] text-muted">{subtitle}</div>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}

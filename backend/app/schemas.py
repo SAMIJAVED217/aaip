@@ -107,6 +107,35 @@ class SourceUpdate(BaseModel):
     reliability_notes: str | None = Field(default=None, max_length=500)
 
 
+class SourceCreate(BaseModel):
+    name: str = Field(min_length=3, max_length=200)
+    source_type: Literal["weather", "environmental_sensor", "drone_telemetry", "fixed_camera", "aerial_imagery"]
+    expected_interval_s: int = Field(default=300, ge=10, le=7 * 86400)
+    area_id: str | None = None
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lon: float | None = Field(default=None, ge=-180, le=180)
+
+    @model_validator(mode="after")
+    def _both(self):
+        if (self.lat is None) != (self.lon is None):
+            raise ValueError("Provide both latitude and longitude, or neither")
+        return self
+
+
+class ReadingIn(BaseModel):
+    """One pushed reading. Units are fixed per field; see docs/REAL_DATA.md."""
+
+    kind: str | None = Field(default=None, max_length=30)
+    recorded_at: datetime
+    values: dict[str, float | int | str] = Field(default_factory=dict)
+    lat: float | None = None
+    lon: float | None = None
+
+
+class ReadingBatch(BaseModel):
+    readings: list[ReadingIn] = Field(min_length=1, max_length=500)
+
+
 # ------------------------------------------------------------------ observations & events
 
 
@@ -240,6 +269,36 @@ class MissionUpdate(BaseModel):
     @classmethod
     def _lawful(cls, v):
         return MissionCreate._lawful(v) if v else v
+
+
+class TeamPlanRequest(BaseModel):
+    aircraft_ids: list[str] = Field(min_length=2, max_length=6)
+
+    @field_validator("aircraft_ids")
+    @classmethod
+    def _distinct(cls, v):
+        if len(set(v)) != len(v):
+            raise ValueError("Each drone can only be chosen once")
+        return v
+
+
+class LabRequest(BaseModel):
+    scenario: Literal["observe", "busy", "town", "site", "crossing"]
+    drones: int = Field(default=6, ge=1, le=80)
+    seed: int = Field(default=0, ge=0, le=9999)
+    energy_weight: float = Field(default=0.8, ge=0, le=1)
+    method: Literal["sipp", "ilp", "independent"] = "sipp"
+    rounds: int = Field(default=2, ge=1, le=3)
+
+    @model_validator(mode="after")
+    def _fits(self):
+        if self.method == "ilp" and self.scenario not in ("busy", "town", "observe"):
+            raise ValueError("Planning all at once with an ILP is only available for flying cars")
+        if self.method == "ilp" and self.drones > 8:
+            raise ValueError("Planning all at once with an ILP handles up to 8 vehicles")
+        if self.method == "independent" and self.scenario == "observe":
+            raise ValueError("The observation mission needs a planner that avoids collisions")
+        return self
 
 
 class MissionTransition(BaseModel):

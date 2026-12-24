@@ -1,7 +1,7 @@
 # API overview
 
 Base path `/api`. Interactive OpenAPI docs: `http://localhost:8000/api/docs` (ReDoc at `/api/redoc`). The full
-schema is committed as [openapi.json](openapi.json) (73 paths, 85 operations; regenerate with `make openapi`).
+schema is committed as [openapi.json](openapi.json) (83 paths, 96 operations; regenerate with `make openapi`).
 
 ## Conventions
 
@@ -15,7 +15,7 @@ schema is committed as [openapi.json](openapi.json) (73 paths, 85 operations; re
   `rate_limited` (with `Retry-After`), `internal_error` (with a reference ID; details are logged server-side only).
 * **Pagination** — list endpoints that can grow take `limit` (≤ 200) and `offset` and return
   `{items, total, limit, offset}`.
-* **Rate limits** — login 10/min per IP+email, assistant 30/min per user, uploads 20/min per user, optional LLM per
+* **Rate limits** — login 10/min per IP+email, assistant 30/min per user, uploads 60/min per user, connected devices 120/min per source, optional LLM per
   hour.
 
 ## Endpoints

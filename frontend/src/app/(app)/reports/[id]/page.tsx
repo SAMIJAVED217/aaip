@@ -91,7 +91,7 @@ export default function ReportPage() {
         <div className="space-y-3">{c.imagery?.length === 0 && <p className="text-sm text-muted">No comparisons in scope.</p>}
           {c.imagery?.map((im: C) => (
             <div key={im.id} className="grid gap-3 md:grid-cols-[220px_1fr]">
-              {im.overlay_asset_id && <img src={`/api/assets/${im.overlay_asset_id}/thumb`} alt={im.title} className="rounded border border-line" />}
+              {im.overlay_asset_id && <img src={`/api/assets/${im.overlay_asset_id}/thumb?v=2`} alt={im.title} className="rounded border border-line" />}
               <div><div className="text-[13px] font-medium"><Id href={`/insights/comparisons/${im.id}`}>{im.id}</Id> {im.title}</div>
                 <div className="text-[12px] text-muted">{im.method} · {im.changed_pixel_pct}% changed</div>
                 <ul className="mt-1 space-y-0.5 text-[12px]">{im.findings.map((f: C) => <li key={f.id}><span className="mono text-accent">{f.id}</span> {titleCase(f.origin)} · {f.machine_category && f.machine_category !== f.category ? `${titleCase(f.machine_category)} → ` : ""}{titleCase(f.category)} · <StatusBadge status={f.status} /></li>)}</ul></div>

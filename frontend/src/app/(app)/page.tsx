@@ -10,6 +10,7 @@ import {
   Card, EmptyState, ErrorState, HealthBadge, Id, InfoClassBadge, LinkButton, PageHeader, SeverityBadge, SimBadge, Skeleton,
   Stat, StatusBadge, Table, Td, TemporalBadge, Th,
 } from "@/components/ui";
+import { SiteGlance } from "@/components/domain/SiteGlance";
 import { api } from "@/lib/api";
 import { ago, fmtTime, titleCase } from "@/lib/format";
 import type { Alert, Health, Observation, Report } from "@/lib/types";
@@ -64,8 +65,10 @@ export default function OverviewPage() {
         </>}
       </div>
 
+      <SiteGlance areas={feats.data?.areas} />
+
       <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
-        <Card title="Operational picture" subtitle="Fictional coastal facility · synthetic basemap" bodyClassName="p-2"
+        <Card title="Operational picture" subtitle="Fictional site · AI-generated aerial picture" bodyClassName="p-2"
           actions={<LinkButton href="/operational-picture" size="sm">Full map</LinkButton>}>
           {cfg.data ? <OpsMap config={cfg.data} data={feats.data} layers={{ ...DEFAULT_LAYERS, assets: false, weather: false }} height={380} />
             : <Skeleton className="h-[380px]" />}

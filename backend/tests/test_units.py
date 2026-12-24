@@ -115,6 +115,20 @@ def test_image_comparison_detects_flood(world_pair):
     assert r["heatmap_png"][:4] == b"\x89PNG"
 
 
+def test_change_labels_tell_smoke_soil_and_objects_apart():
+    from app.seed.world import Variant, crop, encode, render
+    from app.services.imaging import compare
+
+    def labels(area, **changes):
+        before = encode(crop(render(Variant(noise_seed=2)), area))
+        after = encode(crop(render(Variant(noise_seed=7, **changes)), area))
+        return {r["category"] for r in compare(before, after)["regions"]}
+
+    assert labels("AREA-SOLAR", smoke=True) == {"fire_smoke"}
+    assert labels("AREA-SOLAR", vegetation_cleared=True) == {"vegetation_terrain"}
+    assert "construction_change" in labels("AREA-GEN", new_structure=True)
+
+
 def test_identical_images_have_no_change(world_pair):
     from app.services.imaging import compare
 

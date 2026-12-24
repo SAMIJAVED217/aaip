@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app import errors
-from app.api import routes_admin, routes_analysis, routes_auth, routes_intel, routes_missions, routes_ops
+from app.api import routes_admin, routes_analysis, routes_auth, routes_ingest, routes_intel, routes_missions, routes_ops
 from app.config import get_settings
 from app.db import engine
 
@@ -66,7 +66,7 @@ async def security_headers(request: Request, call_next):
     return response
 
 
-for r in (routes_auth, routes_ops, routes_intel, routes_missions, routes_analysis, routes_admin):
+for r in (routes_auth, routes_ops, routes_ingest, routes_intel, routes_missions, routes_analysis, routes_admin):
     app.include_router(r.router)
 
 
