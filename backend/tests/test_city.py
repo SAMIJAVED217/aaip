@@ -204,3 +204,37 @@ def test_checker_finds_buildings_and_near_misses():
     assert closest(a, b) == pytest.approx(3.0)
     # twenty seconds later they pass while the other one stands still
     assert closest(a, [(w[0] + 20, *w[1:]) for w in b]) == pytest.approx(math.hypot(50.0, 3.0))
+
+
+def test_priority_planning_gets_stuck_where_the_repair_does_not():
+    """When drones may not wait at the hub, planning in one fixed order runs into dead ends."""
+    c = generate(60, 2, 2, window_s=0.0, layers=5, on_time=True)
+    p = plan_city(c, seed=2)
+    assert p.status == "solved", p.reason
+    rep = check_city(c, p.paths)
+    assert rep.ok, rep.problems
+    assert all(p.paths[d.id][0][0] == d.ready_s and p.paths[d.id][1][3] > 0 for d in c.couriers)
+    late = {**p.paths, "D1": [(t + 1, *q) for t, *q in p.paths["D1"]]}
+    assert any("on time" in x for x in check_city(c, late).problems)
+
+
+def test_an_on_time_drone_hovers_until_a_zone_opens():
+    # nobody else flies in these cities, yet the plain search did not get these drones past their zones
+    for n, seed, window, name in ((100, 6, 70.0, "D93"), (100, 8, 0.0, "D94")):
+        c = generate(n, seed, 2, window_s=window, on_time=True)
+        c = replace(c, couriers=[d for d in c.couriers if d.id == name])
+        p = plan_city(c)
+        assert p.status == "solved" and check_city(c, p.paths).ok, p.reason
+
+
+def test_a_failed_search_says_that_it_was_cut_off():
+    wall = [(9, y, 0, 11, y + 1, LAYERS) for y in range(20)]  # as high as the sky
+    c = open_city(courier("D1", (2, 5, 0), (17, 5, 0)), buildings=wall)
+    p = plan_city(c, "pp")
+    assert p.status == "failed" and "D1 found no free path" in p.reason
+
+
+def test_larger_cities():
+    c = generate(150, 1, 3, side=80, hub_count=6)
+    assert len(c.hubs) == 6 and len(c.couriers) == 150 and c.nx == 80
+    assert plan_city(c, "independent").status == "solved"

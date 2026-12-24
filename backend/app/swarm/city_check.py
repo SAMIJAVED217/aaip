@@ -91,6 +91,8 @@ def check_city(city: City, paths: dict[str, list]) -> CityReport:
             rep.fail(f"{c.id} does not start and end at its hub place")
         if path[0][0] < c.ready_s - TOL:
             rep.fail(f"{c.id} leaves before it is ready")
+        if city.on_time and (path[0][0] > c.ready_s + TOL or math.dist(path[0][1:], path[1][1:]) <= TOL):
+            rep.fail(f"{c.id} does not leave on time")
         stops = [
             b[0] - a[0] for a, b in pairwise(path) if math.dist(a[1:], goal) <= TOL and math.dist(b[1:], goal) <= TOL
         ]

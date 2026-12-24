@@ -142,9 +142,45 @@ Measured on 24 December 2026, 6 cities per row, 2 zones, one processor core:
 | 50 | 7 to 16 | 6/6 | 2.9 / 7.0 s | 6/6 | 2.6 / 6.3 s |
 | 100 | 38 to 53 | 6/6 | 8.8 / 12.6 s | 6/6 | 6.2 / 7.5 s |
 
-The total flight time of both planners differs by less than 1%. **In these cities the repair has no advantage over
-priority planning yet.** The paper reports its advantage for larger and more crowded problems; that has not been
-reproduced here.
+The total flight time of both planners differs by less than 1%. In these cities the repair has no advantage over
+priority planning. The next section shows when it does.
+
+### When does the repair beat priority planning?
+
+**When drones may not wait on the ground.** If every drone can wait on its own hub place until the way is free, priority
+planning hardly ever gets stuck, however crowded the city is. If drones must take off on time and can only wait in the
+air, planning in one fixed order runs into dead ends, and the repair does not.
+
+Drones **must leave on time** (10 cities per row, 60 s limit per city; number of cities solved, all checked as safe):
+
+| Case | Priority planning, one order | Priority planning, new random orders until the limit | DTAPP-IICR |
+|---|---|---|---|
+| 100 drones, departures within 70 s | 3 | 8 | **10** |
+| 100 drones, within 20 s | 0 | 6 | **10** |
+| 100 drones, all at once | 3 | 5 | **10** |
+| 100 drones, within 20 s, 5 layers of air instead of 10 | 1 | 9 | **10** |
+| 100 drones, all at once, 4 layers | 2 | 8 | **10** |
+| 200 drones, larger city, within 70 s | 1 | 1 | **5** (8 with the variant below) |
+
+Drones **may wait on the ground** (the setting of the app):
+
+| Case | Priority planning | Mean time | DTAPP-IICR | Mean time |
+|---|---|---|---|---|
+| 100 drones, the same five kinds of city | 50 of 50 | 7 to 12 s | 50 of 50 | 12 to 17 s |
+| 200 drones, larger city, 120 s limit | 5 of 5 | 29 s | 5 of 5 | 51 s |
+| 300 drones, larger city, 120 s limit | 3 of 3 | 66 s | 2 of 3 | 103 s |
+
+- **Variant:** when the first plans already avoid earlier drones where they can (`alone_first=False`), the repair has far
+  fewer conflicts left (0 to 13 instead of 100 to 171 with 200 drones). It was faster in every on-time case.
+- **Quality:** where both planners solved a city, their total flight times differed by less than 1% on average.
+- **Speed is the limit:** every DTAPP-IICR failure here was the time limit, with conflicts still left. This is Python; the
+  authors' program is C++.
+- **Not the paper's experiment:** these are our generated cities and our rules, so the numbers can't be compared with the
+  paper's. "Must leave on time" is an option of the study, not of the app. Times were measured with about 15 runs side by
+  side on one computer, so they are longer than for a single run.
+
+Raw data: [on time](study/city-on-time.csv), [waiting allowed](study/city-ground-wait.csv). Repeat it with
+`python -m app.swarm.city_study --set "on time" --seeds 10 --workers 8 --out result.csv`.
 
 ![A hundred delivery drones in the 3D view](screenshots/18-solver-city-deliveries.png)
 

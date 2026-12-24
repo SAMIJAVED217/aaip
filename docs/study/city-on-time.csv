@@ -1,0 +1,241 @@
+case,drones,seed,planner,status,safe,plan_s,tries,first,rounds,total_time_s,reason
+200 drones,200,1,dtapp,failed,,60.1,1,171,18,,12 conflicts were left when the time limit was reached
+200 drones,200,1,dtapp-aware,solved,True,41.05,1,4,5,17445.6,
+200 drones,200,1,pp,failed,,4.26,1,,,,D21 found no free path
+200 drones,200,1,pp-retry,failed,,60.22,5,,,,the time limit was reached
+200 drones,200,2,dtapp,solved,True,43.07,1,109,22,14234.4,
+200 drones,200,2,dtapp-aware,solved,True,26.79,1,3,6,14218.2,
+200 drones,200,2,pp,failed,,10.28,1,,,,D110 found no free path
+200 drones,200,2,pp-retry,failed,,60.53,5,,,,the time limit was reached
+200 drones,200,3,dtapp,failed,,60.15,1,138,14,,28 conflicts were left when the time limit was reached
+200 drones,200,3,dtapp-aware,failed,,60.22,1,8,2,,5 conflicts were left when the time limit was reached
+200 drones,200,3,pp,failed,,2.76,1,,,,D19 found no free path
+200 drones,200,3,pp-retry,failed,,60.81,6,,,,the time limit was reached
+200 drones,200,4,dtapp,solved,True,50.88,1,118,24,16896.9,
+200 drones,200,4,dtapp-aware,solved,True,29.57,1,2,2,16904.2,
+200 drones,200,4,pp,failed,,24.35,1,,,,D185 found no free path
+200 drones,200,4,pp-retry,failed,,61.32,4,,,,the time limit was reached
+200 drones,200,5,dtapp,failed,,60.29,1,145,17,,13 conflicts were left when the time limit was reached
+200 drones,200,5,dtapp-aware,failed,,60.09,1,3,3,,1 conflicts were left when the time limit was reached
+200 drones,200,5,pp,failed,,12.82,1,,,,D62 found no free path
+200 drones,200,5,pp-retry,failed,,60.55,3,,,,the time limit was reached
+200 drones,200,6,dtapp,solved,True,54.81,1,100,23,14797.4,
+200 drones,200,6,dtapp-aware,solved,True,28.09,1,0,0,14797.5,
+200 drones,200,6,pp,solved,True,28.13,1,,0,14797.5,
+200 drones,200,6,pp-retry,solved,True,28.43,1,,0,14797.5,
+200 drones,200,7,dtapp,failed,,60.2,1,153,17,,8 conflicts were left when the time limit was reached
+200 drones,200,7,dtapp-aware,solved,True,59.34,1,4,5,16304.3,
+200 drones,200,7,pp,failed,,1.83,1,,,,D28 found no free path
+200 drones,200,7,pp-retry,failed,,60.11,5,,,,the time limit was reached
+200 drones,200,8,dtapp,failed,,60.31,1,155,26,,1 conflicts were left when the time limit was reached
+200 drones,200,8,dtapp-aware,solved,True,41.59,1,12,4,16585.4,
+200 drones,200,8,pp,failed,,14.37,1,,,,D59 found no free path within the search limit
+200 drones,200,8,pp-retry,failed,,60.64,5,,,,the time limit was reached
+200 drones,200,9,dtapp,solved,True,56.06,1,124,20,16226.5,
+200 drones,200,9,dtapp-aware,solved,True,36.33,1,3,6,16201.3,
+200 drones,200,9,pp,failed,,10.08,1,,,,D63 found no free path
+200 drones,200,9,pp-retry,failed,,60.98,7,,,,the time limit was reached
+200 drones,200,10,dtapp,solved,True,48.85,1,141,23,16442.5,
+200 drones,200,10,dtapp-aware,solved,True,51.29,1,13,16,16422.4,
+200 drones,200,10,pp,failed,,6.62,1,,,,D77 found no free path
+200 drones,200,10,pp-retry,failed,,60.02,9,,,,the time limit was reached
+all at once,100,1,dtapp,solved,True,19.78,1,85,14,6452.2,
+all at once,100,1,dtapp-aware,solved,True,22.36,1,2,8,6454.2,
+all at once,100,1,pp,failed,,3.89,1,,,,D39 found no free path
+all at once,100,1,pp-retry,failed,,61.46,14,,,,the time limit was reached
+all at once,100,2,dtapp,solved,True,29.5,1,88,15,7092.6,
+all at once,100,2,dtapp-aware,solved,True,10.91,1,3,4,6988.0,
+all at once,100,2,pp,failed,,2.3,1,,,,D73 found no free path
+all at once,100,2,pp-retry,failed,,61.44,11,,,,the time limit was reached
+all at once,100,3,dtapp,solved,True,19.43,1,102,13,6783.6,
+all at once,100,3,dtapp-aware,solved,True,12.73,1,2,2,6788.8,
+all at once,100,3,pp,failed,,11.36,1,,,,D54 found no free path
+all at once,100,3,pp-retry,failed,,60.39,7,,,,the time limit was reached
+all at once,100,4,dtapp,solved,True,24.4,1,85,20,7578.5,
+all at once,100,4,dtapp-aware,solved,True,19.19,1,5,7,7584.4,
+all at once,100,4,pp,failed,,4.86,1,,,,D53 found no free path
+all at once,100,4,pp-retry,solved,True,33.22,5,,0,7587.9,
+all at once,100,5,dtapp,solved,True,28.49,1,118,13,7659.9,
+all at once,100,5,dtapp-aware,solved,True,28.39,1,8,4,7666.4,
+all at once,100,5,pp,failed,,1.7,1,,,,D79 found no free path
+all at once,100,5,pp-retry,failed,,60.23,11,,,,the time limit was reached
+all at once,100,6,dtapp,solved,True,29.8,1,117,11,7470.1,
+all at once,100,6,dtapp-aware,solved,True,31.37,1,4,10,7465.9,
+all at once,100,6,pp,solved,True,15.9,1,,0,7389.8,
+all at once,100,6,pp-retry,solved,True,15.04,1,,0,7389.8,
+all at once,100,7,dtapp,solved,True,16.95,1,79,11,6567.8,
+all at once,100,7,dtapp-aware,solved,True,10.63,1,1,2,6569.1,
+all at once,100,7,pp,solved,True,10.53,1,,0,6570.8,
+all at once,100,7,pp-retry,solved,True,10.48,1,,0,6570.8,
+all at once,100,8,dtapp,solved,True,52.58,1,86,17,7221.3,
+all at once,100,8,dtapp-aware,solved,True,42.61,1,9,6,7330.5,
+all at once,100,8,pp,failed,,12.87,1,,,,D94 found no free path within the search limit
+all at once,100,8,pp-retry,failed,,60.06,8,,,,the time limit was reached
+all at once,100,9,dtapp,solved,True,11.04,1,94,12,6547.0,
+all at once,100,9,dtapp-aware,solved,True,9.8,1,1,2,6544.9,
+all at once,100,9,pp,solved,True,6.2,1,,0,6547.4,
+all at once,100,9,pp-retry,solved,True,6.0,1,,0,6547.4,
+all at once,100,10,dtapp,solved,True,7.23,1,94,11,6966.3,
+all at once,100,10,dtapp-aware,solved,True,6.83,1,3,8,6920.1,
+all at once,100,10,pp,failed,,1.6,1,,,,D60 found no free path
+all at once,100,10,pp-retry,solved,True,4.6,2,,0,6918.0,
+low ceiling,100,1,dtapp,solved,True,23.75,1,62,14,6676.0,
+low ceiling,100,1,dtapp-aware,solved,True,11.91,1,4,6,6620.7,
+low ceiling,100,1,pp,failed,,2.81,1,,,,D45 found no free path
+low ceiling,100,1,pp-retry,failed,,60.44,18,,,,the time limit was reached
+low ceiling,100,2,dtapp,solved,True,19.81,1,87,14,7374.9,
+low ceiling,100,2,dtapp-aware,solved,True,4.75,1,0,0,7354.0,
+low ceiling,100,2,pp,solved,True,4.79,1,,0,7354.0,
+low ceiling,100,2,pp-retry,solved,True,4.58,1,,0,7354.0,
+low ceiling,100,3,dtapp,solved,True,11.64,1,82,9,6667.7,
+low ceiling,100,3,dtapp-aware,solved,True,6.95,1,1,2,6638.6,
+low ceiling,100,3,pp,failed,,1.13,1,,,,D43 found no free path
+low ceiling,100,3,pp-retry,solved,True,10.94,3,,0,6642.4,
+low ceiling,100,4,dtapp,solved,True,15.34,1,100,15,7409.4,
+low ceiling,100,4,dtapp-aware,solved,True,13.04,1,4,7,7400.2,
+low ceiling,100,4,pp,failed,,2.1,1,,,,D46 found no free path
+low ceiling,100,4,pp-retry,solved,True,10.52,4,,0,7382.0,
+low ceiling,100,5,dtapp,solved,True,34.38,1,89,14,7453.5,
+low ceiling,100,5,dtapp-aware,solved,True,9.45,1,6,2,7404.6,
+low ceiling,100,5,pp,failed,,7.67,1,,,,D60 found no free path within the search limit
+low ceiling,100,5,pp-retry,solved,True,15.32,2,,0,7398.1,
+low ceiling,100,6,dtapp,solved,True,19.48,1,119,11,7415.5,
+low ceiling,100,6,dtapp-aware,solved,True,24.76,1,1,3,7425.0,
+low ceiling,100,6,pp,failed,,13.93,1,,,,D92 found no free path within the search limit
+low ceiling,100,6,pp-retry,solved,True,23.96,2,,0,7411.8,
+low ceiling,100,7,dtapp,solved,True,6.33,1,84,12,6426.5,
+low ceiling,100,7,dtapp-aware,solved,True,8.78,1,4,9,6430.4,
+low ceiling,100,7,pp,failed,,0.22,1,,,,D15 found no free path
+low ceiling,100,7,pp-retry,solved,True,8.14,5,,0,6412.5,
+low ceiling,100,8,dtapp,solved,True,13.87,1,78,9,6901.2,
+low ceiling,100,8,dtapp-aware,solved,True,11.03,1,2,4,7013.8,
+low ceiling,100,8,pp,failed,,0.63,1,,,,D21 found no free path
+low ceiling,100,8,pp-retry,solved,True,13.8,3,,0,6888.2,
+low ceiling,100,9,dtapp,solved,True,12.97,1,74,10,6515.8,
+low ceiling,100,9,dtapp-aware,solved,True,9.69,1,3,3,6509.5,
+low ceiling,100,9,pp,failed,,0.58,1,,,,D18 found no free path
+low ceiling,100,9,pp-retry,solved,True,9.92,4,,0,6458.7,
+low ceiling,100,10,dtapp,solved,True,23.19,1,87,17,7071.0,
+low ceiling,100,10,dtapp-aware,solved,True,17.58,1,3,8,7003.2,
+low ceiling,100,10,pp,failed,,0.69,1,,,,D22 found no free path
+low ceiling,100,10,pp-retry,solved,True,56.26,19,,0,7011.3,
+normal,100,1,dtapp,solved,True,20.68,1,44,11,6518.2,
+normal,100,1,dtapp-aware,solved,True,10.99,1,0,0,6519.9,
+normal,100,1,pp,solved,True,10.49,1,,0,6519.9,
+normal,100,1,pp-retry,solved,True,11.14,1,,0,6519.9,
+normal,100,2,dtapp,solved,True,16.2,1,57,11,7411.6,
+normal,100,2,dtapp-aware,solved,True,11.35,1,1,2,7414.0,
+normal,100,2,pp,failed,,1.07,1,,,,D18 found no free path
+normal,100,2,pp-retry,solved,True,19.6,5,,0,7399.2,
+normal,100,3,dtapp,solved,True,19.16,1,41,19,6355.1,
+normal,100,3,dtapp-aware,solved,True,11.66,1,2,2,6358.4,
+normal,100,3,pp,failed,,6.74,1,,,,D82 found no free path
+normal,100,3,pp-retry,solved,True,52.36,6,,0,6364.8,
+normal,100,4,dtapp,solved,True,30.21,1,56,14,7168.9,
+normal,100,4,dtapp-aware,solved,True,28.99,1,3,5,7167.5,
+normal,100,4,pp,failed,,9.58,1,,,,D51 found no free path within the search limit
+normal,100,4,pp-retry,solved,True,22.13,2,,0,7171.0,
+normal,100,5,dtapp,solved,True,13.26,1,50,10,7380.1,
+normal,100,5,dtapp-aware,solved,True,6.49,1,0,0,7366.6,
+normal,100,5,pp,solved,True,6.62,1,,0,7366.6,
+normal,100,5,pp-retry,solved,True,6.72,1,,0,7366.6,
+normal,100,6,dtapp,solved,True,27.01,1,45,10,7340.1,
+normal,100,6,dtapp-aware,solved,True,14.26,1,0,0,7339.8,
+normal,100,6,pp,solved,True,14.2,1,,0,7339.8,
+normal,100,6,pp-retry,solved,True,13.92,1,,0,7339.8,
+normal,100,7,dtapp,solved,True,9.29,1,29,19,6652.8,
+normal,100,7,dtapp-aware,solved,True,7.67,1,3,8,6653.1,
+normal,100,7,pp,failed,,0.55,1,,,,D9 found no free path
+normal,100,7,pp-retry,solved,True,37.46,13,,0,6649.3,
+normal,100,8,dtapp,solved,True,19.38,1,48,16,7301.4,
+normal,100,8,dtapp-aware,solved,True,20.65,1,4,3,7340.5,
+normal,100,8,pp,failed,,11.95,1,,,,D67 found no free path within the search limit
+normal,100,8,pp-retry,failed,,60.11,6,,,,the time limit was reached
+normal,100,9,dtapp,solved,True,21.74,1,51,14,6462.1,
+normal,100,9,dtapp-aware,solved,True,13.82,1,3,12,6484.2,
+normal,100,9,pp,failed,,0.96,1,,,,D18 found no free path
+normal,100,9,pp-retry,failed,,60.62,7,,,,the time limit was reached
+normal,100,10,dtapp,solved,True,36.14,1,59,13,7136.7,
+normal,100,10,dtapp-aware,solved,True,7.42,1,2,5,7039.4,
+normal,100,10,pp,failed,,1.89,1,,,,D45 found no free path
+normal,100,10,pp-retry,solved,True,56.6,13,,0,7032.8,
+short window,100,1,dtapp,solved,True,18.02,1,45,11,6639.7,
+short window,100,1,dtapp-aware,solved,True,21.27,1,4,5,6720.1,
+short window,100,1,pp,failed,,5.87,1,,,,D45 found no free path
+short window,100,1,pp-retry,failed,,60.06,10,,,,the time limit was reached
+short window,100,2,dtapp,solved,True,16.99,1,70,10,7552.9,
+short window,100,2,dtapp-aware,solved,True,9.2,1,1,2,7428.3,
+short window,100,2,pp,failed,,0.94,1,,,,D14 found no free path
+short window,100,2,pp-retry,solved,True,12.11,2,,0,7563.3,
+short window,100,3,dtapp,solved,True,23.97,1,48,12,6679.3,
+short window,100,3,dtapp-aware,solved,True,13.44,1,1,1,6726.3,
+short window,100,3,pp,failed,,3.85,1,,,,D43 found no free path
+short window,100,3,pp-retry,solved,True,26.22,3,,0,6689.7,
+short window,100,4,dtapp,solved,True,18.16,1,69,11,7466.4,
+short window,100,4,dtapp-aware,solved,True,18.23,1,4,5,7472.0,
+short window,100,4,pp,failed,,5.04,1,,,,D46 found no free path
+short window,100,4,pp-retry,solved,True,18.13,4,,0,7454.0,
+short window,100,5,dtapp,solved,True,16.1,1,58,12,7488.5,
+short window,100,5,dtapp-aware,solved,True,8.56,1,1,1,7479.6,
+short window,100,5,pp,failed,,7.15,1,,,,D84 found no free path
+short window,100,5,pp-retry,solved,True,14.31,2,,0,7469.2,
+short window,100,6,dtapp,solved,True,34.45,1,64,10,7497.2,
+short window,100,6,dtapp-aware,solved,True,28.09,1,1,3,7548.2,
+short window,100,6,pp,failed,,17.12,1,,,,D73 found no free path within the search limit
+short window,100,6,pp-retry,failed,,60.09,4,,,,the time limit was reached
+short window,100,7,dtapp,solved,True,13.41,1,49,14,6537.6,
+short window,100,7,dtapp-aware,solved,True,7.38,1,3,2,6547.6,
+short window,100,7,pp,failed,,2.53,1,,,,D43 found no free path
+short window,100,7,pp-retry,solved,True,12.24,3,,0,6620.8,
+short window,100,8,dtapp,solved,True,55.76,1,57,18,7251.7,
+short window,100,8,dtapp-aware,solved,True,14.39,1,6,3,7044.3,
+short window,100,8,pp,failed,,1.26,1,,,,D21 found no free path
+short window,100,8,pp-retry,failed,,60.08,7,,,,the time limit was reached
+short window,100,9,dtapp,solved,True,23.15,1,52,13,6560.1,
+short window,100,9,dtapp-aware,solved,True,10.54,1,2,2,6630.0,
+short window,100,9,pp,failed,,0.97,1,,,,D18 found no free path
+short window,100,9,pp-retry,solved,True,14.65,4,,0,6635.9,
+short window,100,10,dtapp,solved,True,21.34,1,68,11,7190.1,
+short window,100,10,dtapp-aware,solved,True,10.12,1,3,6,7123.6,
+short window,100,10,pp,failed,,1.14,1,,,,D22 found no free path
+short window,100,10,pp-retry,failed,,60.09,15,,,,the time limit was reached
+very low ceiling,100,1,dtapp,solved,True,15.94,1,140,18,6376.7,
+very low ceiling,100,1,dtapp-aware,solved,True,7.22,1,3,3,6396.1,
+very low ceiling,100,1,pp,failed,,1.48,1,,,,D39 found no free path
+very low ceiling,100,1,pp-retry,solved,True,11.37,6,,0,6371.2,
+very low ceiling,100,2,dtapp,solved,True,14.31,1,175,15,6919.8,
+very low ceiling,100,2,dtapp-aware,solved,True,11.33,1,5,7,6905.2,
+very low ceiling,100,2,pp,failed,,2.04,1,,,,D73 found no free path
+very low ceiling,100,2,pp-retry,failed,,60.53,25,,,,the time limit was reached
+very low ceiling,100,3,dtapp,solved,True,23.49,1,165,13,6775.6,
+very low ceiling,100,3,dtapp-aware,solved,True,13.94,1,4,7,6737.0,
+very low ceiling,100,3,pp,failed,,1.34,1,,,,D43 found no free path
+very low ceiling,100,3,pp-retry,solved,True,30.9,9,,0,6770.7,
+very low ceiling,100,4,dtapp,solved,True,6.79,1,143,12,7411.6,
+very low ceiling,100,4,dtapp-aware,solved,True,8.01,1,6,5,7413.2,
+very low ceiling,100,4,pp,failed,,2.12,1,,,,D53 found no free path
+very low ceiling,100,4,pp-retry,solved,True,20.73,5,,0,7484.7,
+very low ceiling,100,5,dtapp,solved,True,21.78,1,180,26,7398.9,
+very low ceiling,100,5,dtapp-aware,solved,True,12.23,1,4,8,7414.5,
+very low ceiling,100,5,pp,failed,,0.97,1,,,,D19 found no free path
+very low ceiling,100,5,pp-retry,solved,True,18.39,6,,0,7424.7,
+very low ceiling,100,6,dtapp,solved,True,40.51,1,227,18,7388.1,
+very low ceiling,100,6,dtapp-aware,solved,True,23.96,1,4,5,7365.5,
+very low ceiling,100,6,pp,failed,,2.95,1,,,,D83 found no free path
+very low ceiling,100,6,pp-retry,failed,,60.13,10,,,,the time limit was reached
+very low ceiling,100,7,dtapp,solved,True,13.32,1,149,13,6419.2,
+very low ceiling,100,7,dtapp-aware,solved,True,12.99,1,1,6,6406.3,
+very low ceiling,100,7,pp,solved,True,5.44,1,,0,6413.1,
+very low ceiling,100,7,pp-retry,solved,True,5.51,1,,0,6413.1,
+very low ceiling,100,8,dtapp,solved,True,37.81,1,144,15,6928.1,
+very low ceiling,100,8,dtapp-aware,solved,True,10.69,1,0,0,6832.4,
+very low ceiling,100,8,pp,solved,True,10.27,1,,0,6832.4,
+very low ceiling,100,8,pp-retry,solved,True,10.54,1,,0,6832.4,
+very low ceiling,100,9,dtapp,solved,True,7.37,1,134,11,6396.7,
+very low ceiling,100,9,dtapp-aware,solved,True,6.1,1,2,4,6392.0,
+very low ceiling,100,9,pp,failed,,0.51,1,,,,D17 found no free path
+very low ceiling,100,9,pp-retry,solved,True,8.36,4,,0,6389.6,
+very low ceiling,100,10,dtapp,solved,True,17.17,1,173,28,6822.6,
+very low ceiling,100,10,dtapp-aware,solved,True,7.86,1,3,4,6824.8,
+very low ceiling,100,10,pp,failed,,0.61,1,,,,D60 found no free path
+very low ceiling,100,10,pp-retry,solved,True,58.59,26,,0,6829.0,

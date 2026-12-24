@@ -240,6 +240,7 @@ class Search:
     def __init__(self, air: Air, traffic: Traffic, other: str = "soft", pruning: bool = True):
         self.air, self.traffic, self.other, self.pruning = air, traffic, other, pruning
         self.states = 0
+        self.cut_off = False  # the last failed search ended at the state limit, so a path may still exist
         self.give_up = math.inf
 
     def trip(self, c: Courier) -> Trip | None:
@@ -254,16 +255,18 @@ class Search:
         return Trip(out.cells + back.cells, out.times + back.times, out.states + back.states)
 
     def leg(self, c: Courier, start: int, goal: int, t0: float, stay: float) -> Trip | None:
+        self.cut_off = False
         found = self._leg(c, start, goal, t0, stay, self.pruning)
+        pushed = self.air.city.on_time and start == self.air.index(c.hub)  # no waiting on the ground
         if not found:
-            found = self._later(c, start, goal, t0, stay)
+            found = self._above(c, start, goal, t0, stay) if pushed else self._later(c, start, goal, t0, stay)
         if not found and self.pruning:
             found = self._leg(c, start, goal, t0, stay, False)
         if not found:
             return None
         steps = list(zip(found.cells, found.cells[1:], found.times, found.times[1:], strict=False))
         hover = sum(e - s for a, b, s, e in steps if a == b != start)
-        if hover > 2 * WAIT_S:  # leaving that much later may do without hovering
+        if hover > 2 * WAIT_S and not pushed:  # leaving that much later may do without hovering
             on_ground = sum(e - s for a, b, s, e in steps if a == b == start)
             late = self._leg(c, start, goal, t0 + on_ground + hover, stay, self.pruning)
             if late and late.paid <= found.paid and late.times[-1] <= found.times[-1] + WAIT_S:
@@ -272,6 +275,20 @@ class Search:
                 late.states += found.states
                 return late
         return found
+
+    def _above(self, c: Courier, start: int, goal: int, t0: float, stay: float) -> Trip | None:
+        """Take off on time, then hover above the hub until a zone has opened."""
+        up, length, *_ = self.air.moves[start][0]
+        t1 = t0 + length / c.speed_mps
+        met = self.traffic.met(start, up, t0, t1, c.radius_m) if self.other != "ignore" else ()
+        if met and self.other == "hard":
+            return None
+        trip = self._later(c, up, goal, t1, stay)
+        if trip:
+            trip.cells.insert(0, start)
+            trip.times.insert(0, t0)
+            trip.paid += len(met) * CONFLICT_S
+        return trip
 
     def _later(self, c: Courier, start: int, goal: int, t0: float, stay: float) -> Trip | None:
         """Several zones in a row can hide the way. Stay at the hub or customer until one of them has opened."""
@@ -304,6 +321,7 @@ class Search:
         price = 0.0 if self.other == "ignore" else CONFLICT_S
         hard = self.other == "hard"
         home = (start, goal)
+        pushed = air.city.on_time and start == air.index(c.hub)
         around = air.zone_of[goal]
         depth = air.depth(goal) / speed if around else 0.0
 
@@ -341,11 +359,13 @@ class Search:
                 self.states += len(nodes)
                 return Trip(cells[::-1], times[::-1], len(nodes), paid)
             if len(nodes) > MAX_STATES or (len(nodes) % 500 == 0 and time.perf_counter() > self.give_up):
+                self.cut_off = True
                 break
             want = self._towards(at, goal) if pruning else -1
             if not any(want >> k & 1 or to == goal for to, _, _, k in moves[at]):
                 want = -1  # nothing points to the goal: try everything
             waits = {t + WAIT_S}
+            grounded = pushed and at == start
             for to, length, mask, k in moves[at]:
                 if to != goal and not want >> k & 1:
                     continue
@@ -368,7 +388,7 @@ class Search:
                 h = left[to] / speed
                 heapq.heappush(heap, (arrival(e, h) + paid + extra, h, count, to, e, paid + extra, me))
                 count += 1
-            for e in waits:
+            for e in () if grounded else waits:
                 if at not in home and air.zone_of[at] and closed(air.zone_of[at], t, e) is not None:
                     continue
                 n = len(met(at, at, t, e, radius)) if price else 0
@@ -424,12 +444,14 @@ def plan_city(
     limit_s: float = 60.0,
     pruning: bool = True,
     alone_first: bool = True,
+    any_order: bool = False,
     emit: Callable[..., None] = lambda kind, **d: None,
 ) -> CityPlan:
     """`dtapp` = plan, then repair; `pp` = one by one with the others as walls; `independent` = no coordination.
 
     With `alone_first` the first plans ignore the other drones, as in line 6 of Algorithm 3, and the repair does all the
     coordination. Otherwise each drone already avoids the ones planned before it where it can, as the paper's text says.
+    `any_order` plans in a random order instead of by departure time.
     """
     began = time.perf_counter()
     if 2 * max(c.radius_m for c in city.couriers) + city.gap_m + EPS >= city.cell_m:
@@ -441,7 +463,7 @@ def plan_city(
     search = Search(air, traffic, {"pp": "hard", "independent": "ignore"}.get(method, "soft"), pruning)
     search.give_up = began + limit_s
     emit("grid", vertices=sum(1 for m in air.moves if m))
-    order = sorted(range(len(team)), key=lambda i: (team[i].ready_s, rng.random()))
+    order = sorted(range(len(team)), key=lambda i: (0 if any_order else team[i].ready_s, rng.random()))
     emit("order", number=1, drones=[team[i].id for i in order])
     trips: dict[int, Trip] = {}
 
@@ -461,7 +483,8 @@ def plan_city(
         if trip is None:
             late = time.perf_counter() > search.give_up
             emit("searched", drone=team[i].id, path=None, reason="no path", states=0, seen=[])
-            return result("failed", "the time limit was reached" if late else f"{team[i].id} found no free path")
+            stuck = f"{team[i].id} found no free path" + (" within the search limit" if search.cut_off else "")
+            return result("failed", "the time limit was reached" if late else stuck)
         trips[i] = trip
         traffic.add(i, trip)
         emit("searched", drone=team[i].id, path=_waypoints(air, trip), states=trip.states, seen=[])

@@ -18,7 +18,7 @@ README exactly.
 | Migrations on an empty database | `alembic upgrade head` (0001 → 0002) | Passed |
 | Migrations down/up on a populated schema | test session start (`downgrade base` → `upgrade head`) | Passed |
 | Fictional seed | `python -m app.seed.scenario` (~15 s) | Passed |
-| Backend tests | `pytest -q` | **194 passed**, 0 failed (24 December 2026, run in parts) |
+| Backend tests | `pytest -q` | **198 passed**, 0 failed (24 December 2026, run in parts) |
 | Backend lint (incl. bandit security rules) | `ruff check . && ruff format --check .` | Passed |
 | Frontend lint / types / production build | `npm run lint && npx tsc --noEmit && npm run build` | Passed |
 | Production dependency audit | `npm audit --omit=dev` | 0 vulnerabilities |

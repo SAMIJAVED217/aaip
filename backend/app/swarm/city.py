@@ -59,6 +59,7 @@ class City:
     cell_m: float = CELL_M
     gap_m: float = 1.5  # free space to keep between the hulls of two drones
     handover_s: float = 10.0  # hovering or standing at the customer
+    on_time: bool = False  # drones have to take off when they are ready; they may wait in the air only
 
     def point(self, c: Cell) -> tuple[float, float, float]:
         """Centre of a cell in metres. Layer 0 is at height 0, so a building of n layers ends half a cell below layer n."""
@@ -70,15 +71,27 @@ class City:
         return (b[0] * m, b[1] * m, max(0.0, (b[2] - 0.5) * m)), (b[3] * m, b[4] * m, (b[5] - 0.5) * m)
 
 
-def generate(n: int, seed: int, zones: int = 2) -> City:
-    if not 1 <= n <= MAX_DRONES:
-        raise ValueError(f"A city has room for 1 to {MAX_DRONES} drones")
+def generate(
+    n: int,
+    seed: int,
+    zones: int = 2,
+    side: int = SIDE,
+    layers: int = LAYERS,
+    hub_count: int = 3,
+    window_s: float | None = None,
+    on_time: bool = False,
+) -> City:
+    """A city of side x side cells. A short departure window and few layers of air make it crowded."""
+    if not 1 <= n <= hub_count * PADS:
+        raise ValueError(f"A city has room for 1 to {hub_count * PADS} drones")
     rng = random.Random(f"city-{seed}")  # noqa: S311 - repeatable test problems, not security
-    step, count = BLOCK + STREET, SIDE // (BLOCK + STREET)
+    step, count = BLOCK + STREET, side // (BLOCK + STREET)
     low = STREET // 2 + 1
     places = [(i, j) for i in range(count) for j in range(count)]
     hub_at = [(rng.randrange(0, 2), rng.randrange(0, 2)), (rng.randrange(4, 6), rng.randrange(1, 3))]
     hub_at.append((rng.randrange(1, 4), rng.randrange(4, 6)))
+    if hub_count != 3 or side != SIDE:
+        hub_at = rng.sample([p for p in places if (p[0] + p[1]) % 2 == 0], hub_count)
     parks = rng.sample([p for p in places if p not in hub_at], 4)
 
     hubs, buildings, roofs, open_cells = [], [], [], []
@@ -93,7 +106,7 @@ def generate(n: int, seed: int, zones: int = 2) -> City:
             ys = [(0, BLOCK)] if rng.random() < 0.35 else [(0, 3), (4, BLOCK)]
             for a0, a1 in xs:
                 for b0, b1 in ys:
-                    top = rng.choice([2, 2, 3, 3, 4, 5, 6, 7])
+                    top = min(rng.choice([2, 2, 3, 3, 4, 5, 6, 7]), layers - 2)
                     buildings.append((x + a0, y + b0, 0, x + a1, y + b1, top))
                     roofs.append((x + (a0 + a1) // 2, y + (b0 + b1) // 2, top))
     streets = [(low + i * step - 2, low + j * step + 3, 0) for i in range(1, count) for j in range(count)]
@@ -114,21 +127,23 @@ def generate(n: int, seed: int, zones: int = 2) -> City:
         mine = [(b[0] + a, b[1] + c, 0) for a in range(6) for c in range(6)]
         rng.shuffle(mine)
         pads.append(mine)
-    window = 10.0 + 0.6 * n  # close departures, so that the drones have to share the air
+    window = (
+        10.0 + 0.6 * n if window_s is None else window_s
+    )  # close departures, so that the drones have to share the air
     ready = sorted(round(rng.uniform(0, window), 1) for _ in range(n))
     couriers = []
     for k in range(n):
         kind = rng.choices(list(KINDS), weights=[5, 3, 2])[0]
-        couriers.append(Courier(f"D{k + 1}", kind, pads[k % 3].pop(), goals[k], ready[k], *KINDS[kind]))
+        couriers.append(Courier(f"D{k + 1}", kind, pads[k % hub_count].pop(), goals[k], ready[k], *KINDS[kind]))
 
     closed = []
     for k in range(zones):
         for _ in range(200):  # zones keep clear of the hubs, as a hub inside one could not work
             w, h = rng.randrange(10, 17), rng.randrange(10, 17)
-            x, y = rng.randrange(0, SIDE - w), rng.randrange(0, SIDE - h)
+            x, y = rng.randrange(0, side - w), rng.randrange(0, side - h)
             if all(x + w + 1 < b[0] or b[3] + 1 < x or y + h + 1 < b[1] or b[4] + 1 < y for b in hubs):
                 start = round(rng.uniform(0, 70), 0)
                 until = start + round(rng.uniform(40, 100), 0)
-                closed.append(Zone(f"Zone {k + 1}", (x, y, 0, x + w, y + h, LAYERS), start, until))
+                closed.append(Zone(f"Zone {k + 1}", (x, y, 0, x + w, y + h, layers), start, until))
                 break
-    return City(couriers, buildings, closed, hubs)
+    return City(couriers, buildings, closed, hubs, side, side, layers, on_time=on_time)
