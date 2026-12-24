@@ -1,4 +1,4 @@
-// Shared by the mission team planner and the solver lab: timed paths, live solver jobs and playback.
+// Shared by the mission team planner and the 3D MAPF Solver: timed paths, live solver jobs and playback.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "./api";
@@ -12,7 +12,7 @@ export const TEAM_COLORS = ["#22d3ee", "#f5b544", "#a78bfa", "#34d399", "#f472b6
 export const teamColor = (i: number) => (i < TEAM_COLORS.length ? TEAM_COLORS[i] : `hsl(${Math.round((i * 137.5) % 360)}, ${i % 2 ? 85 : 65}%, ${[62, 50, 74][i % 3]}%)`);
 
 export type SolverEvent = {
-  kind: "scene" | "grid" | "assigned" | "posts" | "trip" | "order" | "searched" | "order_done" | "order_failed" | "considered" | "bound" | "ilp" | "checked";
+  kind: "scene" | "grid" | "assigned" | "posts" | "trip" | "order" | "searched" | "order_done" | "order_failed" | "considered" | "bound" | "ilp" | "repair" | "checked";
   at_s: number;
   [key: string]: unknown;
 };
@@ -74,6 +74,7 @@ export function solverPicture(events: SolverEvent[]) {
   const paths = new Map<string, number[][]>();
   let seen: number[][] = [];
   let active: string | null = null;
+  let repairs = 0;
   for (const e of events) {
     if (e.kind === "order" || e.kind === "trip" || (e.kind === "considered" && paths.size)) { paths.clear(); seen = []; }
     if (e.kind === "searched" || e.kind === "considered") {
@@ -81,9 +82,14 @@ export function solverPicture(events: SolverEvent[]) {
       seen = e.seen as number[][];
       if (e.path) paths.set(active, e.path as number[][]);
     }
+    if (e.kind === "repair") {
+      repairs += 1;
+      active = null;
+      for (const [id, path] of Object.entries(e.paths as Record<string, number[][]>)) paths.set(id, path);
+    }
     if (e.kind === "order_done" || e.kind === "checked") { seen = []; active = null; }
   }
-  return { paths, seen, active };
+  return { paths, seen, active, repairs };
 }
 
 export function describeEvent(e: SolverEvent): string | null {
@@ -105,6 +111,11 @@ export function describeEvent(e: SolverEvent): string | null {
     case "considered": return `${e.drone}: ${n("states")} places can be part of a cheapest plan`;
     case "bound": return `One-by-one plan costs ${n("extra_cost").toFixed(2)} more than cars without traffic; the ILP looks for better`;
     case "ilp": return `ILP with ${n("variables").toLocaleString("en")} yes/no choices and ${n("constraints").toLocaleString("en")} rules: ${e.status}`;
+    case "repair": {
+      const left = n("conflicts") === 1 ? "1 conflict" : `${n("conflicts")} conflicts`, who = e.drones as string[];
+      if (!n("number")) return `First plans are ready: ${left} to repair`;
+      return `Repair round ${n("number")}: replanned ${who.slice(0, 6).join(", ")}${who.length > 6 ? " …" : ""}; ${left} left`;
+    }
     case "checked": return e.ok ? "Independent checker: safe" : "Independent checker: conflicts found";
     default: return null;
   }
@@ -121,6 +132,15 @@ export function pointAt(path: TimedPoint[], t: number): { a: number; b: number; 
   const p = path[lo], q = path[hi];
   const u = q[0] > p[0] ? Math.max(0, (t - p[0]) / (q[0] - p[0])) : 0;
   return { a: p[1] + u * (q[1] - p[1]), b: p[2] + u * (q[2] - p[2]), z: p[3] + u * (q[3] - p[3]), moving: p[1] !== q[1] || p[2] !== q[2] || p[3] !== q[3] };
+}
+
+type Place = { a: number; b: number; z: number };
+
+/** Do two vehicles break the separation rule? Drones of different sizes keep a free gap between their hulls. */
+export function tooClose(s: { sep_h_m: number; sep_v_m: number; gap_m?: number; drones: { radius_m?: number }[] }, i: number, j: number, p: Place, q: Place) {
+  const across = Math.hypot(p.a - q.a, p.b - q.b), up = Math.abs(p.z - q.z);
+  if (s.gap_m !== undefined) return Math.hypot(across, up) < (s.drones[i].radius_m! + s.drones[j].radius_m! + s.gap_m) * 0.999;
+  return across < s.sep_h_m * 0.999 && up < s.sep_v_m * 0.999;
 }
 
 /** Clock for replaying a plan, at `speed` times real time. */

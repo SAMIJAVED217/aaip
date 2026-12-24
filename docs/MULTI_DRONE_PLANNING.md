@@ -1,6 +1,6 @@
 # Multi-drone planning
 
-Status: **connected to the platform**. Missions can be planned for 2 to 6 drones, and the **Solver lab** screen shows the
+Status: **connected to the platform**. Missions can be planned for 2 to 6 drones, and the **3D MAPF Solver** screen shows the
 planners at work on test problems, including flying cars. The solver is in `backend/app/swarm/`. Everything is simulated.
 
 ## Use it in the app
@@ -8,10 +8,12 @@ planners at work on test problems, including flying cars. The solver is in `back
 - **Missions:** open a Draft mission, tick the drones under *Plan with several drones* and press *Plan*. The map shows the
   search, then the finished plan with a playback bar. The plan becomes one more candidate route. Someone must select it, and
   another person must approve it. Recomputing the routes or editing the mission removes it.
-- **Solver lab** (menu, for roles that can edit missions): choose a test problem and a planner, watch it work, play back the
+- **3D MAPF Solver** (menu, for roles that can edit missions): choose a test problem and a planner, watch it work, play back the
   result at 1x to 30x, and compare runs in a table. Nothing is stored. The *3D view* shows Crazyflies that drive and fly,
   their paths and waypoints; click a vehicle's button to follow it. *Flat map* shows the same plan from above.
-- **Fleet size in the lab:** 1 to 80 vehicles. The towns and sites grow with the fleet. The all-at-once ILP is limited to 8.
+- **City deliveries** (mission *Drones: city deliveries*): up to 100 drones of three sizes fly from three hubs to customers
+  and back, with 0 to 4 no-fly zones that open and close. See [below](#city-deliveries-and-dtapp-iicr).
+- **Fleet size in the lab:** 1 to 80 vehicles for the other missions. The towns and sites grow with the fleet. The all-at-once ILP is limited to 8.
   Missions still take 2 to 6 drones.
 
 The solver often finishes in under a second, so its steps are shown more slowly. The log gives the real times.
@@ -105,6 +107,46 @@ Flying cars start from one base. An ILP chooses observation posts on the roads t
 (0.6 m camera range; buildings block the view). The cars take the posts, all watch for 5 seconds, move to the next posts,
 and go home. A new trip starts only when every car has finished watching. The checker then examines the complete mission.
 It observes places. The model contains no people or vehicles to follow.
+
+## City deliveries and DTAPP-IICR
+
+After Sow et al., *Multi UAVs Preflight Planning in a Shared and Dynamic Airspace* ([arXiv 2602.12055](https://arxiv.org/abs/2602.12055)).
+DTAPP-IICR is the authors' method. The code here was written from the paper and contains none of their program, because
+their repository has no licence file and builds on MAPF-LNS2, whose licence does not allow commercial use without
+permission. Results measured here are results of this implementation, not of theirs.
+
+| Step | What happens | Where |
+|---|---|---|
+| 1 | Plan every round trip by departure time: out, 10 s at the customer, back. Other drones are ignored, zones and buildings are not. | `dtapp.py`, `plan_city` |
+| 2 | Find all pairs of drones that come too close | `Traffic.conflicts` |
+| 3 | Take a group of up to 10 drones in or near a conflict and replan them one by one; meeting another drone costs 60 s | `_group`, `Search.trip` |
+| 4 | Keep the new plans if there are no more conflicts than before; repeat until none are left or 60 s have passed | `plan_city` |
+
+- **Rule:** the free space between two drones, hull to hull, is at least 1.5 m at every moment. Zones count for the whole
+  body of the drone. As in the paper, a drone may stay on its own hub place and at its customer while a zone is closed.
+- **Other planners for this mission:** *Priority planning* treats earlier drones as walls and gives up when one drone finds
+  no way. *No coordination* shows what goes wrong without planning.
+- **Independent check:** `city_check.py` shares no geometry with the planner. It checks distances, buildings, zones, speeds,
+  departure times and the stop at the customer in continuous time.
+- **Differences from the paper:** the distance estimate goes round buildings; a conflict has a fixed price instead of being
+  worse than any delay; drones may hover or leave later in steps of 1 s; a failed search is repeated without directional
+  pruning. The city is generated (300 x 300 m, cells of 5 m), not the paper's map. Wind and battery limits are not modelled.
+- **Not built yet:** the paper's comparison methods CBS and ECBS, and a comparison with the authors' own program.
+
+Measured on 24 December 2026, 6 cities per row, 2 zones, one processor core:
+
+| Drones | Conflicts without coordination | DTAPP-IICR safe | Mean / longest planning time | Priority planning safe | Mean / longest planning time |
+|---|---|---|---|---|---|
+| 10 | 0 to 2 | 6/6 | 0.4 / 0.6 s | 6/6 | 0.5 / 0.6 s |
+| 25 | 0 to 3 | 6/6 | 1.7 / 4.3 s | 6/6 | 1.7 / 3.3 s |
+| 50 | 7 to 16 | 6/6 | 2.9 / 7.0 s | 6/6 | 2.6 / 6.3 s |
+| 100 | 38 to 53 | 6/6 | 8.8 / 12.6 s | 6/6 | 6.2 / 7.5 s |
+
+The total flight time of both planners differs by less than 1%. **In these cities the repair has no advantage over
+priority planning yet.** The paper reports its advantage for larger and more crowded problems; that has not been
+reproduced here.
+
+![A hundred delivery drones in the 3D view](screenshots/18-solver-city-deliveries.png)
 
 ## Measured results
 
@@ -204,7 +246,8 @@ Above 10 vehicles the lab takes the first order that works, so these plans are s
 
 1. **Done:** solver, validator and tests, with a command-line benchmark.
 2. **Done:** mission planning for 2 to 6 drones, live solver view, playback and simulation.
-3. **Done:** flying cars, the paper's ILP, and observation missions, in the Solver lab.
+3. **Done:** flying cars, the paper's ILP, and observation missions, in the 3D MAPF Solver.
+   City deliveries with DTAPP-IICR were added on 24 December 2026; ECBS and CBS are next.
 4. **Done:** 3D view, fleets of up to 80 in the lab, and a repeated SIPP and ILP comparison in a busy town.
 5. Next: CBS + SIPP as an optimal method for more than 8 vehicles.
 

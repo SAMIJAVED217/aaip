@@ -16,24 +16,30 @@ const SCENARIOS = {
   busy: { label: "Flying cars: busy crossroads", unit: "cars", hint: "Single-lane streets where cars meet. They can wait, drive round or fly over. Every planner follows the same rules here, so runs can be compared." },
   town: { label: "Flying cars: cross the town", unit: "cars", hint: "Crazyflie-size cars reach their goals. The two halves of the town are only joined by air." },
   site: { label: "Drones: survey a site", unit: "drones", hint: "Drones share the survey lanes of a site and fly round closed areas." },
+  city: { label: "Drones: city deliveries", unit: "drones", hint: "Drones of three sizes fly from three hubs to customers and back, round buildings and no-fly zones that open and close." },
   crossing: { label: "Drones: crossing paths", unit: "drones", hint: "Drones swap places through the same airspace." },
 } as const;
 const METHODS = {
   sipp: "One by one (SIPP) — fast",
   ilp: "All at once (ILP) — cheapest plan, up to 8 cars",
+  dtapp: "DTAPP-IICR — plan, then repair",
+  pp: "Priority planning — one by one",
   independent: "No coordination — shows the conflicts",
 } as const;
-type Setup = { scenario: keyof typeof SCENARIOS; method: keyof typeof METHODS; drones: number; seed: number; energy_weight: number; rounds: number };
+type Setup = { scenario: keyof typeof SCENARIOS; method: keyof typeof METHODS; drones: number; seed: number; energy_weight: number; rounds: number; zones: number };
 type Run = { setup: Setup; result: LabResult };
 
 /** The ILP decides every move of every car at once, so its size explodes; the other planners go one vehicle at a time. */
-const limit = (s: Setup) => (s.method === "ilp" ? 8 : 80);
-const methodsFor = (s: Setup["scenario"]) => (Object.keys(METHODS) as Setup["method"][]).filter((m) => (m !== "ilp" || s === "busy" || s === "town" || s === "observe") && (m !== "independent" || s !== "observe"));
+const limit = (s: Setup) => (s.method === "ilp" ? 8 : s.scenario === "city" ? 100 : 80);
+const methodsFor = (s: Setup["scenario"]): Setup["method"][] =>
+  s === "city" ? ["dtapp", "pp", "independent"] : s === "observe" ? ["sipp", "ilp"] : s === "busy" || s === "town" ? ["sipp", "ilp", "independent"] : ["sipp", "independent"];
+/** Toy cars use fractions of a watt-hour, delivery drones hundreds. */
+const energy = (wh: number) => `${wh.toFixed(wh >= 100 ? 0 : 3)} Wh`;
 
 export default function SolverLabPage() {
   const { can } = useAuth();
   const [view, setView] = useState<"3d" | "map">("3d");
-  const [setup, setSetup] = useState<Setup>({ scenario: "observe", method: "sipp", drones: 6, seed: 1, energy_weight: 0.8, rounds: 2 });
+  const [setup, setSetup] = useState<Setup>({ scenario: "observe", method: "sipp", drones: 6, seed: 1, energy_weight: 0.8, rounds: 2, zones: 2 });
   const [asked, setAsked] = useState<Setup>(setup);
   const [runs, setRuns] = useState<Run[]>([]);
   const solver = useSolverJob<LabResult>("/solver-lab");
@@ -43,10 +49,10 @@ export default function SolverLabPage() {
   const cars = setup.scenario === "town" || setup.scenario === "busy" || setup.scenario === "observe";
   const set = (p: Partial<Setup>) => setSetup((s) => {
     const next = { ...s, ...p };
-    if (!methodsFor(next.scenario).includes(next.method)) next.method = "sipp";
+    if (!methodsFor(next.scenario).includes(next.method)) next.method = methodsFor(next.scenario)[0];
     return { ...next, drones: Math.min(next.drones, limit(next)) };
   });
-  const play = usePlayback(result?.duration_s ?? 1, cars ? 2 : 10);
+  const play = usePlayback(result?.duration_s ?? 1, cars ? 2 : setup.scenario === "city" ? 5 : 10);
   const { restart } = play;
   const noted = useRef<LabResult | null>(null);
   useEffect(() => {
@@ -61,7 +67,7 @@ export default function SolverLabPage() {
   if (!can("mission:edit")) return <EmptyState title="Your role can't run the solver" hint="Ask an administrator for permission to edit missions." />;
   return (
     <div className="space-y-4">
-      <PageHeader title="Solver lab" subtitle="Watch the multi-vehicle planners work, then play back the plan. Test problems only; nothing here is stored or sent to a vehicle." actions={<SimBadge />} />
+      <PageHeader title="3D MAPF Solver" subtitle="Watch the multi-vehicle planners work, then play back the plan. Test problems only; nothing here is stored or sent to a vehicle." actions={<SimBadge />} />
       <div className="grid gap-4 xl:grid-cols-[320px_1fr]">
         <Card title="Test problem">
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); setAsked(setup); play.seek(0); solver.start(setup); }}>
@@ -86,6 +92,11 @@ export default function SolverLabPage() {
             {setup.scenario === "observe" && (
               <Field label="Observation rounds" htmlFor="lab-rounds" hint="Each round, every car watches from a new post">
                 <Select id="lab-rounds" value={setup.rounds} onChange={(e) => set({ rounds: Number(e.target.value) })}>{[1, 2, 3].map((r) => <option key={r}>{r}</option>)}</Select>
+              </Field>
+            )}
+            {setup.scenario === "city" && (
+              <Field label="No-fly zones" htmlFor="lab-zones" hint="Each is closed for part of the mission">
+                <Select id="lab-zones" value={setup.zones} onChange={(e) => set({ zones: Number(e.target.value) })}>{[0, 1, 2, 3, 4].map((z) => <option key={z}>{z}</option>)}</Select>
               </Field>
             )}
             {cars && (
@@ -115,17 +126,19 @@ export default function SolverLabPage() {
           <Card title="What the solver did"><SolverLog events={solver.events} waiting={solver.busy && !solver.replaying} onSkip={solver.replaying ? solver.skip : undefined} /></Card>
           {result && <Card title="Result" bodyClassName="p-0">
             <div className="p-3.5"><KV items={[
-              ["Mission time", `${result.duration_s.toFixed(1)} s`], ["Energy used", `${result.energy_wh.toFixed(3)} Wh`],
+              ["Mission time", `${result.duration_s.toFixed(1)} s`], ["Energy used", energy(result.energy_wh)],
               ["Planning time", `${result.solve_s} s`],
-              ["Closest approach", result.check.min_separation_m === null ? "—" : `${result.check.min_separation_m.toFixed(2)} m sideways at a similar height`],
+              ...(result.city ? [["Time of all drones together", `${result.city.total_time_s.toFixed(0)} s`] as [string, string]] : []),
+              ...(result.city && result.city.first_conflicts !== null ? [["Conflicts repaired", `${result.city.first_conflicts} in ${result.city.repair_rounds} rounds`] as [string, string]] : []),
+              ["Closest approach", result.check.min_separation_m === null ? "—" : result.city ? `${Math.max(0, result.check.min_separation_m).toFixed(2)} m of free space between two drones` : `${result.check.min_separation_m.toFixed(2)} m sideways at a similar height`],
               ...(result.observe ? [["Ground observed", `${result.observe.coverage_pct}% from ${result.observe.posts.length} posts`] as [string, string]] : []),
               ...(result.proven_optimal != null ? [["Cheapest plan?", result.proven_optimal ? `Proven, with one car per place and clock steps of ${result.clock_step_s?.toFixed(2)} s` : "Not proven: the time limit was reached"] as [string, string]] : []),
             ]} /></div>
             <div className="max-h-96 overflow-y-auto"><Table>
-              <thead><tr><Th>Vehicle</Th>{cars && <Th>Driving</Th>}<Th>Flying</Th><Th>Battery used</Th></tr></thead>
+              <thead><tr><Th>Vehicle</Th>{result.city && <Th>Size</Th>}{cars && <Th>Driving</Th>}<Th>Flying</Th><Th>Battery used</Th></tr></thead>
               <tbody>{result.drones.map((d, i) => (
                 <tr key={d.id}><Td><span className="flex items-center gap-1.5"><span className="inline-block size-2.5 rounded-full" style={{ background: teamColor(i) }} />{d.id}</span></Td>
-                  {cars && <Td className="tabular-nums">{d.driving_s} s</Td>}<Td className="tabular-nums">{d.flying_s} s</Td><Td className="tabular-nums">{d.battery_used_pct}%</Td></tr>
+                  {result.city && <Td>{scene?.drones[i].kind}</Td>}{cars && <Td className="tabular-nums">{d.driving_s} s</Td>}<Td className="tabular-nums">{d.flying_s} s</Td><Td className="tabular-nums">{d.battery_used_pct}%</Td></tr>
               ))}</tbody>
             </Table></div>
           </Card>}
@@ -138,7 +151,7 @@ export default function SolverLabPage() {
             <tbody>{runs.map((r, i) => (
               <tr key={runs.length - i}><Td>{SCENARIOS[r.setup.scenario].label}</Td><Td>{METHODS[r.setup.method].split(" — ")[0]}</Td><Td className="tabular-nums">{r.setup.drones}</Td><Td className="tabular-nums">{r.setup.seed}</Td>
                 <Td>{r.result.check.ok ? <Badge tone="ok">yes</Badge> : <Badge tone="bad">{r.result.check.conflicts} conflicts</Badge>}</Td>
-                <Td className="tabular-nums">{r.result.duration_s.toFixed(1)} s</Td><Td className="tabular-nums">{r.result.energy_wh.toFixed(3)} Wh</Td>
+                <Td className="tabular-nums">{r.result.duration_s.toFixed(1)} s</Td><Td className="tabular-nums">{energy(r.result.energy_wh)}</Td>
                 <Td className="tabular-nums">{r.result.observe ? `${r.result.observe.coverage_pct}%` : "—"}</Td><Td className="tabular-nums">{r.result.solve_s} s</Td></tr>
             ))}</tbody>
           </Table>

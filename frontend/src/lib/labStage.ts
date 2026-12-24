@@ -9,7 +9,7 @@ import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { LabResult, Scene as Problem } from "@/components/domain/LabScene";
-import { pointAt, teamColor, type TimedPoint } from "./team";
+import { pointAt, teamColor, tooClose, type TimedPoint } from "./team";
 
 const SIZE = 4.2; // towns are drawn in metres; survey sites are scaled down to this many units
 const WHEEL = 0.017;
@@ -189,6 +189,7 @@ export class LabStage {
   private sun: THREE.DirectionalLight;
   private trails: Trail[] = [];
   private marks: THREE.Object3D[] = [];
+  private zones: { fill: THREE.MeshStandardMaterial; from: number; until: number }[] = [];
   private ground: THREE.InstancedMesh | null = null;
   private groundShown = "";
   private lineMats = new Set<LineMaterial>();
@@ -310,6 +311,7 @@ export class LabStage {
     this.trails = [];
     this.marks = [];
     this.ground = null;
+    this.zones = [];
     const cars = p.drones.some((d) => d.drives);
     this.k = cars ? 1 : SIZE / Math.max(p.width, p.height);
     this.extent = Math.max((p.width * this.k) / 4.2, (p.height * this.k) / 2.7);
@@ -320,7 +322,8 @@ export class LabStage {
     const solid = p.obstacles.filter((o) => !o.air_only), closed = p.obstacles.filter((o) => o.air_only);
     for (const o of closed) this.fixed.add(this.flat(o.rings, paint("#d99a45"), -0.002));
     if (p.roads.length) this.roads(p);
-    solid.forEach((o, i) => this.block(o, i, p));
+    if (p.zones) this.city(p);
+    else solid.forEach((o, i) => this.block(o, i, p));
     for (const l of Object.values(p.lanes)) this.fixed.add(this.line(l.map(([x, y]) => this.at(x, y, 0).setY(0.006)), "#e8edf2", 1.5, 0.55));
     if (cars) this.scenery(p, solid.flatMap((o) => o.rings), closed.flatMap((o) => o.rings));
     this.fleet = new Fleet(p.drones.map((_, i) => teamColor(i)), cars);
@@ -328,12 +331,38 @@ export class LabStage {
     this.crafts = p.drones.map((d, i) => {
       const goal = new THREE.Mesh(new THREE.RingGeometry(0.045, 0.06, 4, 1, Math.PI / 4), new THREE.MeshBasicMaterial({ color: teamColor(i), side: THREE.DoubleSide }));
       goal.rotation.x = -Math.PI / 2;
-      goal.position.copy(this.at(d.goal[0], d.goal[1])).setY(0.005);
+      goal.position.copy(this.at(d.goal[0], d.goal[1], p.zones ? d.goal[2] : 0)).y += 0.005;
       const tag = label(String(i + 1), teamColor(i));
       this.fixed.add(goal, tag);
       return { tag, heading: 0, tilt: 0, rotor: 0.6, wheel: 0 };
     });
     this.overview();
+  }
+
+  /** Buildings as solid boxes, hubs, and blocks of air that are closed for some time. */
+  private city(p: Problem) {
+    const wall = windows("#aab4bf"), roof = paint("#7d8792"), unit = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    const boxes = new THREE.InstancedMesh(unit, [wall, wall, roof, roof, wall, wall], p.obstacles.length);
+    boxes.castShadow = boxes.receiveShadow = true;
+    boxes.frustumCulled = false;
+    p.obstacles.forEach((o, i) => {
+      const [[x0, y0], , [x1, y1]] = o.rings[0][0], v = this.at((x0 + x1) / 2, (y0 + y1) / 2);
+      boxes.setMatrixAt(i, new THREE.Matrix4().makeScale((x1 - x0) * this.k, o.top_m! * this.k, (y1 - y0) * this.k).setPosition(v));
+      boxes.setColorAt(i, new THREE.Color(["#ffffff", "#e9dcc6", "#cfdbe8", "#dccfc4"][i % 4]));
+    });
+    this.fixed.add(boxes);
+    for (const h of p.hubs ?? []) {
+      this.fixed.add(this.flat(h, paint("#1f8f83"), 0.001));
+      this.fixed.add(this.line(h[0][0].map(([x, y]) => this.at(x, y).setY(0.004)), "#5eead4", 3, 1));
+    }
+    for (const z of p.zones ?? []) {
+      const fill = new THREE.MeshStandardMaterial({ color: "#f0605d", transparent: true, opacity: 0, depthWrite: false });
+      const block = this.flat(z.rings, fill, 0.001, z.top_m * this.k);
+      block.castShadow = block.receiveShadow = false;
+      this.fixed.add(block);
+      for (const y of [0.004, z.top_m * this.k]) this.fixed.add(this.line(z.rings[0][0].map(([a, b]) => this.at(a, b).setY(y)), "#ff8a80", 2, 0.8));
+      this.zones.push({ fill, from: z.from_s, until: z.until_s });
+    }
   }
 
   private roads(p: Problem) {
@@ -520,8 +549,11 @@ export class LabStage {
     if (Math.abs(this.state.t - this.shownT) < 1e-3) this.shownT = this.state.t;
     const t = this.shownT, r = this.result;
     const now = p.drones.map((d, i) => (r ? pointAt(r.drones[i].path, t) : { a: d.start[0], b: d.start[1], z: d.start[2], moving: false }));
-    const big = p.drones.some((d) => d.drives) ? 1 : 1.5; // drones on a large site are drawn larger than life
+    // drones on a large site are drawn larger than life; in the city their size follows the real one
+    const size = p.drones.map((d) => (d.drives ? 1 : d.radius_m ? 0.4 + 0.45 * d.radius_m : 1.5));
+    for (const z of this.zones) z.fill.opacity = r && z.from <= t && t < z.until ? 0.34 : 0;
     this.crafts.forEach((c, i) => {
+      const big = size[i];
       const q = now[i], v = this.at(q.a, q.b, q.z), path = r?.drones[i].path;
       const want = path ? this.direction(path, t) : 0;
       const turn = Math.atan2(Math.sin(want - c.heading), Math.cos(want - c.heading));
@@ -531,7 +563,7 @@ export class LabStage {
       c.tilt += ((flying && sideways ? -0.2 : 0) - c.tilt) * Math.min(1, dt * 8);
       if (flying) c.rotor += dt * 38;
       if (!flying && sideways && this.state.playing) c.wheel -= dt * 6;
-      const close = this.state.follow === i, near = now.some((o, j) => j !== i && Math.hypot(o.a - q.a, o.b - q.b) < p.sep_h_m * 0.999 && Math.abs(o.z - q.z) < p.sep_v_m * 0.999);
+      const close = this.state.follow === i, near = now.some((o, j) => j !== i && tooClose(p, i, j, q, o));
       this.fleet!.place(i, v, big, c, { flying, high: q.z > 0, near, halo: !close });
       c.tag.visible = !close;
       c.tag.position.set(v.x, v.y + 0.13 * big, v.z);

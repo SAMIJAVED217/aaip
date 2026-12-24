@@ -283,15 +283,20 @@ class TeamPlanRequest(BaseModel):
 
 
 class LabRequest(BaseModel):
-    scenario: Literal["observe", "busy", "town", "site", "crossing"]
-    drones: int = Field(default=6, ge=1, le=80)
+    scenario: Literal["observe", "busy", "town", "site", "crossing", "city"]
+    drones: int = Field(default=6, ge=1, le=100)
     seed: int = Field(default=0, ge=0, le=9999)
     energy_weight: float = Field(default=0.8, ge=0, le=1)
-    method: Literal["sipp", "ilp", "independent"] = "sipp"
+    method: Literal["sipp", "ilp", "independent", "dtapp", "pp"] = "sipp"
     rounds: int = Field(default=2, ge=1, le=3)
+    zones: int = Field(default=2, ge=0, le=4, description="No-fly zones that open and close; city deliveries only")
 
     @model_validator(mode="after")
     def _fits(self):
+        if (self.scenario == "city") != (self.method in ("dtapp", "pp")) and self.method != "independent":
+            raise ValueError("City deliveries need the DTAPP-IICR or priority planner, which only plan that mission")
+        if self.scenario != "city" and self.drones > 80:
+            raise ValueError("This mission has room for up to 80 vehicles")
         if self.method == "ilp" and self.scenario not in ("busy", "town", "observe"):
             raise ValueError("Planning all at once with an ILP is only available for flying cars")
         if self.method == "ilp" and self.drones > 8:

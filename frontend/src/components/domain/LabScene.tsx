@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { pointAt, type solverPicture, teamColor, type TimedPoint } from "@/lib/team";
+import { pointAt, type solverPicture, teamColor, tooClose, type TimedPoint } from "@/lib/team";
 
 type Ring = [number, number][];
 export type Scene = {
@@ -9,12 +9,17 @@ export type Scene = {
   roads: Ring[][];
   obstacles: { name: string; top_m: number | null; air_only: boolean; rings: Ring[][] }[];
   lanes: Record<string, Ring>;
-  drones: { id: string; start: number[]; goal: number[]; drives: boolean }[];
+  drones: { id: string; start: number[]; goal: number[]; drives: boolean; radius_m?: number; kind?: string }[];
+  // city deliveries only
+  gap_m?: number;
+  hubs?: Ring[][][];
+  zones?: { name: string; from_s: number; until_s: number; top_m: number; rings: Ring[][] }[];
 };
 export type LabResult = {
   duration_s: number; energy_wh: number; states: number; solve_s: number; proven_optimal: boolean | null; clock_step_s: number | null;
   drones: { id: string; path: TimedPoint[]; battery_used_pct: number; driving_s: number; flying_s: number }[];
   check: { ok: boolean; conflicts: number; min_separation_m: number | null };
+  city?: { total_time_s: number; first_conflicts: number | null; repair_rounds: number };
   observe: null | {
     range_m: number; cell_m: number; coverage_pct: number; ground: [number, number][];
     posts: { drone: string; round: number; x: number; y: number; start_s: number; end_s: number; sees: number[] }[];
@@ -48,7 +53,7 @@ export function LabScene({ scene, result, t, picture }: { scene: Scene; result: 
   });
   const near = new Set<number>();
   now.forEach((p, i) => now.forEach((q, j) => {
-    if (i < j && Math.hypot(p.a - q.a, p.b - q.b) < scene.sep_h_m * 0.999 && Math.abs(p.z - q.z) < scene.sep_v_m * 0.999) { near.add(i); near.add(j); }
+    if (i < j && tooClose(scene, i, j, p, q)) { near.add(i); near.add(j); }
   }));
   const obs = result?.observe;
   const started = obs ? obs.posts.filter((p) => p.start_s <= t).length : 0;
@@ -75,6 +80,11 @@ export function LabScene({ scene, result, t, picture }: { scene: Scene; result: 
               <title>{o.air_only ? "No flying here" : o.top_m === null ? `${o.name}: closed at every height` : `${o.name}: ${o.top_m} m high`}</title>
             </path>
           ))}
+          {scene.hubs?.map((r, i) => <path key={i} d={d(r)} fill="#2dd4bf33" stroke="#2dd4bf" strokeWidth={u}><title>{`Hub ${i + 1}`}</title></path>)}
+          {scene.zones?.map((z) => {
+            const closed = !!result && z.from_s <= t && t < z.until_s;
+            return <path key={z.name} d={d(z.rings)} fill={closed ? "#f0605d55" : "none"} stroke="#f0605d" strokeWidth={u} strokeDasharray={closed ? undefined : `${4 * u}`}><title>{`${z.name}: closed from ${z.from_s} to ${z.until_s} s`}</title></path>;
+          })}
           {Object.entries(scene.lanes).map(([id, l]) => <polyline key={id} points={l.map((q) => q.join(",")).join(" ")} stroke="#8da3bc" strokeWidth={0.6 * u} strokeDasharray={`${3 * u}`} opacity={0.6} fill="none" />)}
           {!result && picture.seen.map((q, i) => <circle key={i} cx={q[0]} cy={q[1]} r={1.4 * u} fill={picture.active ? color(picture.active) : "#8da3bc"} opacity={0.45} />)}
           {lines.map(({ id, path }) => stretches(path).map((s, i) => (
@@ -97,7 +107,7 @@ export function LabScene({ scene, result, t, picture }: { scene: Scene; result: 
         })}
       </svg>
       <p className="px-1 pt-1.5 text-[11.5px] text-muted">
-        {cars ? "Solid line = driving · dashed = flying · white edge = in the air · red hatching = no flying · grey = buildings" : "Larger circle = higher · red = closed areas · grey dashes = survey lanes"} · square = goal
+        {cars ? "Solid line = driving · dashed = flying · white edge = in the air · red hatching = no flying · grey = buildings" : scene.zones ? "Larger circle = higher · green = hub · red = no-fly zone, filled while closed · grey = buildings" : "Larger circle = higher · red = closed areas · grey dashes = survey lanes"} · square = goal
         {obs ? " · green = ground already observed" : ""}{result && !result.check.ok ? " · red ring = too close" : ""}
       </p>
     </div>

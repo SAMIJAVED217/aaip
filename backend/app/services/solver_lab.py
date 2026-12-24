@@ -1,4 +1,4 @@
-"""Runs the solver on generated test problems for the Solver lab screen. Stores nothing."""
+"""Runs the solver on generated test problems for the 3D MAPF Solver screen. Stores nothing."""
 
 from __future__ import annotations
 
@@ -11,6 +11,9 @@ import shapely
 from app.schemas import LabRequest
 from app.services.team_plan import TeamPlanError
 from app.swarm import scenarios
+from app.swarm.city import City, generate
+from app.swarm.city_check import check_city
+from app.swarm.dtapp import plan_city
 from app.swarm.model import Problem
 from app.swarm.observe import survey
 from app.swarm.solver import solve
@@ -45,7 +48,108 @@ def scene(p: Problem) -> dict:
     }
 
 
+def _box(low: tuple, high: tuple) -> list:
+    (x0, y0, _), (x1, y1, _) = low, high
+    return [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]]
+
+
+def city_scene(c: City) -> dict:
+    boxes = [c.bounds(b) for b in c.buildings]
+    return {
+        "width": c.nx * c.cell_m,
+        "height": c.ny * c.cell_m,
+        "cell_m": c.cell_m,
+        "levels_m": [k * c.cell_m for k in range(c.nz)],
+        "sep_h_m": 0.0,  # not used here: the distance to keep depends on the size of the two drones
+        "sep_v_m": 0.0,
+        "gap_m": c.gap_m,
+        "roads": [],
+        "obstacles": [
+            {"name": f"Building {k + 1}", "top_m": high[2], "air_only": False, "rings": _box(low, high)}
+            for k, (low, high) in enumerate(boxes)
+        ],
+        "hubs": [_box(*c.bounds(b)) for b in c.hubs],
+        "zones": [
+            {
+                "name": z.name,
+                "from_s": z.from_s,
+                "until_s": z.until_s,
+                "top_m": c.bounds(z.box)[1][2],
+                "rings": _box(*c.bounds(z.box)),
+            }
+            for z in c.zones
+        ],
+        "lanes": {},
+        "drones": [
+            {
+                "id": d.id,
+                "start": list(c.point(d.hub)),
+                "goal": list(c.point(d.goal)),
+                "drives": False,
+                "radius_m": d.radius_m,
+                "kind": d.kind,
+            }
+            for d in c.couriers
+        ],
+    }
+
+
+def run_city(body: LabRequest, emit: Callable[[dict], None]) -> dict:
+    def forward(kind: str, **d) -> None:
+        if d.get("path"):
+            d["path"] = [[round(x, 3) for x in w] for w in d["path"]]
+        if "paths" in d:
+            d["paths"] = {k: [[round(x, 3) for x in w] for w in v] for k, v in d["paths"].items()}
+        emit({"kind": kind, **d})
+
+    try:
+        city = generate(body.drones, body.seed, body.zones)
+        emit({"kind": "scene", "scene": city_scene(city)})
+        plan = plan_city(city, body.method, seed=body.seed, emit=forward)
+    except ValueError as exc:
+        raise TeamPlanError(str(exc)[:1].upper() + str(exc)[1:]) from exc
+    if plan.status == "failed":
+        hint = ". The DTAPP-IICR planner can repair such cases" if body.method == "pp" else ""
+        raise TeamPlanError(f"No conflict-free plan was found: {plan.reason}{hint}")
+    rep = check_city(city, plan.paths)
+    emit({"kind": "checked", "ok": rep.ok, "min_separation_m": rep.min_gap_m, "problems": rep.problems[:5]})
+    out, energy = [], 0.0
+    for d in city.couriers:
+        path = plan.paths[d.id]
+        leaves = next(a[0] for a, b in pairwise(path) if a[1:] != b[1:])
+        used = d.power_w * (path[-1][0] - leaves) / 3600
+        energy += used
+        out.append(
+            {
+                "id": d.id,
+                "path": [[round(x, 3) for x in w] for w in path],
+                "battery_used_pct": round(used / d.battery_wh * 100, 1),
+                "driving_s": 0.0,
+                "flying_s": round(path[-1][0] - leaves, 1),
+            }
+        )
+    return {
+        "duration_s": max(p[-1][0] for p in plan.paths.values()),
+        "energy_wh": round(energy, 3),
+        "proven_optimal": None,
+        "clock_step_s": None,
+        "observe": None,
+        "city": {
+            # what the paper minimises: from being ready to being back, added up over all drones
+            "total_time_s": round(sum(plan.paths[d.id][-1][0] - d.ready_s for d in city.couriers), 1),
+            "first_conflicts": plan.stats.get("first"),
+            "repair_rounds": plan.stats.get("rounds", 0),
+        },
+        "drones": out,
+        "check": {"ok": rep.ok, "conflicts": rep.conflicts, "min_separation_m": rep.min_gap_m},
+        "states": plan.stats["states"],
+        "solve_s": round(plan.stats["plan_s"], 2),
+    }
+
+
 def run_lab(body: LabRequest, emit: Callable[[dict], None]) -> dict:
+    if body.scenario == "city":
+        return run_city(body, emit)
     n, seed = body.drones, body.seed
     flying_cars = body.scenario in ("observe", "town")
     busy = body.scenario == "busy"

@@ -33,7 +33,7 @@ const NAV = [
   { href: "/operational-picture", label: "Operational Picture", icon: MapIcon },
   { href: "/fleet", label: "Drone & Sensor Fleet", icon: Plane },
   { href: "/missions", label: "Mission Planning", icon: Route },
-  { href: "/solver-lab", label: "Solver Lab", icon: Bot, perm: "mission:edit" },
+  { href: "/solver-lab", label: "3D MAPF Solver", icon: Bot, perm: "mission:edit" },
   { href: "/data-center", label: "Aerial Data Center", icon: Images },
   { href: "/analysis", label: "AI Analysis", icon: Sparkles },
   { href: "/insights", label: "Predictive Insights", icon: BarChart3 },

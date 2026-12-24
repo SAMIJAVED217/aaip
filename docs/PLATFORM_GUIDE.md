@@ -117,7 +117,7 @@ calibrated against real outcomes.
 | **Operational Picture** | Explore the map and timeline |
 | **Drone & Sensor Fleet** | Check source health and recent readings; connect real devices |
 | **Mission Planning** | Create, compare, approve and simulate missions |
-| **Solver Lab** | Watch the multi-vehicle planners work on test problems, in 3D or on a flat map: survey sites, crossing drones, busy crossroads, and flying cars that reach observation posts, watch and return. Up to 80 simulated vehicles. See [Multi-drone planning](MULTI_DRONE_PLANNING.md). |
+| **3D MAPF Solver** | Watch the multi-vehicle planners work on test problems, in 3D or on a flat map: survey sites, crossing drones, busy crossroads, city deliveries with timed no-fly zones, and flying cars that reach observation posts, watch and return. Up to 80 simulated vehicles, or 100 delivery drones. See [Multi-drone planning](MULTI_DRONE_PLANNING.md). |
 | **Aerial Data Center** | Upload and browse imagery |
 | **AI Analysis** | Ask the assistant, see observation summaries, and work through the review queue |
 | **Predictive Insights** | Run comparisons, review findings, view risk indicators |

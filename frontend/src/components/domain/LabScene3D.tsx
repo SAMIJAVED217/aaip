@@ -24,15 +24,16 @@ export default function LabScene3D({ scene, result, t, playing, picture, onUnsup
   }, []);
   useEffect(() => { stage.current?.setProblem(scene); }, [scene]);
   useEffect(() => { stage.current?.setResult(result); }, [scene, result]);
-  const { seen, paths, active } = picture;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `paths` is rebuilt on every render; its size and the active vehicle say when it changed
-  useEffect(() => { stage.current?.setSearch(seen, paths, active); }, [scene, result, seen, active, paths.size]);
+  const { seen, paths, active, repairs } = picture;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `paths` is rebuilt on every render; its size, the repairs and the active vehicle say when it changed
+  useEffect(() => { stage.current?.setSearch(seen, paths, active); }, [scene, result, seen, active, paths.size, repairs]);
   useEffect(() => { if (stage.current) Object.assign(stage.current.state, { t, playing, follow }); }, [t, playing, follow]);
 
   const cars = scene.drones.some((d) => d.drives);
   const mode = (i: number) => {
     if (!result) return "waiting";
-    const q = pointAt(result.drones[i].path, t);
+    const q = pointAt(result.drones[i].path, t), goal = scene.drones[i].goal;
+    if (scene.hubs && !q.moving && Math.hypot(q.a - goal[0], q.b - goal[1]) < 0.1) return "delivering";
     if (q.z > 0) return `flying ${cars ? q.z.toFixed(2) : q.z.toFixed(0)} m`;
     const watching = result.observe?.posts.some((p) => p.drone === scene.drones[i].id && p.start_s <= t && t < p.end_s);
     return watching ? "observing" : q.moving ? (cars ? "driving" : "taking off") : t >= result.drones[i].path[result.drones[i].path.length - 1][0] ? "arrived" : "waiting";
@@ -51,7 +52,7 @@ export default function LabScene3D({ scene, result, t, playing, picture, onUnsup
       </div>
       <p className="px-1 pt-1.5 text-[11.5px] text-muted">
         Drag to turn, scroll to zoom, click a vehicle&apos;s button to follow it. Thick line = already travelled · thin line = still to come.{" "}
-        {cars ? "Grey dots = places where flying is allowed; orange ground = no flying above it. Trees, ponds and building styles are decoration." : "Drones are drawn larger than life. Red = closed areas."}
+        {cars ? "Grey dots = places where flying is allowed; orange ground = no flying above it. Trees, ponds and building styles are decoration." : scene.zones ? "Drones are drawn larger than life. Green = hubs · red blocks = no-fly zones, solid while closed, outlined while open · building windows are decoration." : "Drones are drawn larger than life. Red = closed areas."}
         {result && !result.check.ok ? " Red bubble = too close." : ""}
       </p>
     </div>

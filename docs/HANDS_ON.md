@@ -93,19 +93,21 @@ Sign in as `analyst@ridgeline.demo` (same password).
 **Check:** you can say what is known, what is only possible, and who should check it next. The vehicles being near the
 gap does not prove a link, and AAIP never says who anyone is.
 
-## Exercise 8: Fly a team and use the solver lab (operator, then supervisor)
+## Exercise 8: Fly a team and use the 3D MAPF Solver (operator, then supervisor)
 
 1. Open **Mission Planning** and create a mission for the coastal area with UAV-001, or open one that is still a Draft.
 2. Under *Plan with several drones*, tick UAV-002 and UAV-004 and press **Plan 3 drones**. Watch the solver share out the
    lanes and search for each path.
 3. Press **Play** on the map. Check that the closest pair stays above 15 m and that every drone has battery left.
 4. Select the team plan and submit it. Sign in as the supervisor, approve it, and start the simulation as the operator.
-5. Open **Solver Lab** and press **Run the solver**. Six flying cars leave one base, fly over the gap, watch the ground and
+5. Open **3D MAPF Solver** and press **Run the solver**. Six flying cars leave one base, fly over the gap, watch the ground and
    return. The green area should reach about 100%.
 6. Click **CF1** under the 3D view to follow one car. Watch its wheels on the road and its rotors in the air.
 7. Choose *Flying cars: busy crossroads* with 6 cars. Run it with SIPP, then with the ILP, and compare the two rows.
 8. Choose *No coordination* with 8 cars. Red bubbles show where cars would collide. That is why the planner is needed.
 9. Choose SIPP with **80** cars. Every plan is checked before it is shown as safe.
+10. Choose *Drones: city deliveries* with **100** drones. Watch the log: the first plans contain conflicts, and each repair
+    round removes some until none are left. Then play it back; a red block is a no-fly zone while it is closed.
 
 ## You are in command when you can answer these
 

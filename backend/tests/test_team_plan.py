@@ -1,4 +1,4 @@
-"""Missions planned for several drones: solver job, storage, approval, simulation and the solver lab."""
+"""Missions planned for several drones: solver job, storage, approval, simulation and the 3D MAPF Solver."""
 
 from __future__ import annotations
 
@@ -158,3 +158,19 @@ def test_lab_plans_all_at_once_and_observes(operator):
         {**lab, "scenario": "observe", "rounds": 9},
     ):
         assert operator.post("/api/solver-lab", json={**lab, **bad}).status_code == 422
+
+
+def test_lab_plans_city_deliveries(operator):
+    city = {"scenario": "city", "drones": 30, "seed": 2, "zones": 3}
+    r = operator.post("/api/solver-lab", json={**city, "method": "dtapp"})
+    body, events = _wait(operator, f"/api/solver-lab/{r.json()['id']}")
+    assert body["status"] == "done", body
+    res, scene = body["result"], events[0]["scene"]
+    assert res["check"]["ok"] and res["check"]["min_separation_m"] >= scene["gap_m"] - 0.01
+    assert len(scene["zones"]) == len(scene["hubs"]) == 3 and len(res["drones"]) == 30
+    assert res["city"]["total_time_s"] > res["duration_s"] and [e for e in events if e["kind"] == "repair"]
+    r = operator.post("/api/solver-lab", json={**city, "drones": 60, "method": "independent"})
+    body, _ = _wait(operator, f"/api/solver-lab/{r.json()['id']}")
+    assert body["result"]["check"]["conflicts"] > 0
+    for bad in ({"method": "sipp"}, {"method": "dtapp", "drones": 101}, {"method": "pp", "scenario": "town"}):
+        assert operator.post("/api/solver-lab", json={**city, **bad}).status_code == 422

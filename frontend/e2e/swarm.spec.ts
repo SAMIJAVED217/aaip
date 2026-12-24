@@ -54,9 +54,9 @@ test("several drones are planned live, checked and played back", async ({ page, 
   await shot(page, "team-simulation");
 });
 
-test("solver lab: reach, observe, return", async ({ page }) => {
+test("3D MAPF Solver: reach, observe, return", async ({ page }) => {
   await login(page, "operator@harborline.demo");
-  await page.getByRole("link", { name: "Solver Lab" }).click();
+  await page.getByRole("link", { name: "3D MAPF Solver" }).click();
   await page.getByRole("button", { name: "Run the solver" }).click();
   await expect(page.getByTestId("solver-log")).toContainText("observation posts");
   await page.waitForTimeout(2500);
@@ -81,7 +81,7 @@ test("solver lab: reach, observe, return", async ({ page }) => {
   await expect(page.getByTestId("observed")).toHaveText(/^(9\d|100)/);
 });
 
-test("solver lab compares planners and shows conflicts without coordination", async ({ page }) => {
+test("3D MAPF Solver compares planners and shows conflicts without coordination", async ({ page }) => {
   await login(page, "operator@harborline.demo");
   await page.goto("/solver-lab");
   await page.locator("#lab-scenario").selectOption("busy");
@@ -99,14 +99,14 @@ test("solver lab compares planners and shows conflicts without coordination", as
   await shot(page, "lab-compare");
 });
 
-test("viewers don't get the solver lab", async ({ page }) => {
+test("viewers don't get the 3D MAPF Solver", async ({ page }) => {
   await login(page, "viewer@harborline.demo");
-  await expect(page.getByRole("link", { name: "Solver Lab" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "3D MAPF Solver" })).toHaveCount(0);
   await page.goto("/solver-lab");
   await expect(page.getByText("Your role can't run the solver")).toBeVisible();
 });
 
-test("solver lab plans and draws eighty flying cars", async ({ page }) => {
+test("3D MAPF Solver plans and draws eighty flying cars", async ({ page }) => {
   await login(page, "operator@harborline.demo");
   await page.goto("/solver-lab");
   await page.locator("#lab-scenario").selectOption("town");
@@ -117,4 +117,28 @@ test("solver lab plans and draws eighty flying cars", async ({ page }) => {
   await expect(page.getByTestId("lab-vehicle")).toHaveCount(80);
   await page.waitForTimeout(6000);
   await shot(page, "lab-eighty");
+});
+
+test("3D MAPF Solver repairs the conflicts of a hundred delivery drones", async ({ page }) => {
+  await login(page, "operator@harborline.demo");
+  await page.goto("/solver-lab");
+  await page.locator("#lab-scenario").selectOption("city");
+  await expect(page.locator("#lab-method option")).toHaveCount(3); // only planners made for this mission
+  await page.locator("#lab-n").fill("100");
+  await page.getByRole("button", { name: "Run the solver" }).click();
+  await expect(page.getByTestId("lab-3d")).toBeVisible();
+  await page.waitForTimeout(6000);
+  await shot(page, "city-solving");
+  await page.getByRole("button", { name: "Skip to result" }).click({ timeout: 30_000 }).catch(() => {});
+  await expect(page.getByText("checked: safe")).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByTestId("solver-log")).toContainText("Repair round");
+  await expect(page.getByText(/^[1-9]\d* in \d+ rounds$/)).toBeVisible();
+  await expect(page.getByTestId("lab-vehicle")).toHaveCount(100);
+  const slider = page.getByRole("slider", { name: "Time in the plan" });
+  await slider.fill("55");
+  await page.waitForTimeout(3000);
+  await shot(page, "city-flying");
+  await page.getByRole("button", { name: "Flat map" }).click();
+  await expect(page.getByTestId("lab-scene").getByTestId("lab-vehicle")).toHaveCount(100);
+  await shot(page, "city-map");
 });

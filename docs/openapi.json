@@ -5393,13 +5393,14 @@
               "busy",
               "town",
               "site",
-              "crossing"
+              "crossing",
+              "city"
             ],
             "title": "Scenario"
           },
           "drones": {
             "type": "integer",
-            "maximum": 80.0,
+            "maximum": 100.0,
             "minimum": 1.0,
             "title": "Drones",
             "default": 6
@@ -5423,7 +5424,9 @@
             "enum": [
               "sipp",
               "ilp",
-              "independent"
+              "independent",
+              "dtapp",
+              "pp"
             ],
             "title": "Method",
             "default": "sipp"
@@ -5433,6 +5436,14 @@
             "maximum": 3.0,
             "minimum": 1.0,
             "title": "Rounds",
+            "default": 2
+          },
+          "zones": {
+            "type": "integer",
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "title": "Zones",
+            "description": "No-fly zones that open and close; city deliveries only",
             "default": 2
           }
         },

@@ -18,11 +18,11 @@ README exactly.
 | Migrations on an empty database | `alembic upgrade head` (0001 → 0002) | Passed |
 | Migrations down/up on a populated schema | test session start (`downgrade base` → `upgrade head`) | Passed |
 | Fictional seed | `python -m app.seed.scenario` (~15 s) | Passed |
-| Backend tests | `pytest -q` | **159 passed**, 0 failed (24 December 2026, run in parts) |
+| Backend tests | `pytest -q` | **194 passed**, 0 failed (24 December 2026, run in parts) |
 | Backend lint (incl. bandit security rules) | `ruff check . && ruff format --check .` | Passed |
 | Frontend lint / types / production build | `npm run lint && npx tsc --noEmit && npm run build` | Passed |
 | Production dependency audit | `npm audit --omit=dev` | 0 vulnerabilities |
-| Browser journey (12 steps + auth + audit) | `npx playwright test` against `npm start` + `uvicorn` | **19 passed**, 0 failed, with the drone-team and Solver Lab tests (24 December 2026, against the Docker build) |
+| Browser journey (12 steps + auth + audit) | `npx playwright test` against `npm start` + `uvicorn` | **20 passed**, 0 failed, with the drone-team and 3D MAPF Solver tests (24 December 2026, against the Docker build) |
 | API smoke script (all routers, multi-role) | development script (not in the repo), fresh seed | 0 failures |
 | Docker images | `docker compose up --build` | **Passed in CI** (not buildable in the dev sandbox itself — Docker Hub was blocked there; `docker compose config` validated locally) |
 | CI workflow | `.github/workflows/ci.yml` (backend, frontend, docker, e2e jobs) | **Passed.** All 4 jobs green on `samijaved217/aaip`, main branch, 13 Oct 2026 |

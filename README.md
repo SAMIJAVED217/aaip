@@ -95,7 +95,7 @@ cd frontend && npx playwright install chromium && npx playwright test   # screen
 |---|---|
 | [docs/PLATFORM_GUIDE.md](docs/PLATFORM_GUIDE.md) | **Start here:** what the platform is, key terms, modules, roles and how to run it |
 | [docs/HANDS_ON.md](docs/HANDS_ON.md) | Exercises: learn to run every part yourself |
-| [docs/MULTI_DRONE_PLANNING.md](docs/MULTI_DRONE_PLANNING.md) | Collision-free planning for drone teams (SIPP and ILP), the 3D Solver Lab with up to 80 simulated flying cars, and the study results |
+| [docs/MULTI_DRONE_PLANNING.md](docs/MULTI_DRONE_PLANNING.md) | Collision-free planning for drone teams (SIPP and ILP), the 3D MAPF Solver with up to 80 simulated flying cars or 100 delivery drones, and the study results |
 | [docs/REAL_DATA.md](docs/REAL_DATA.md) | Connect real photos, sensors, flight logs and cameras |
 | [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) | 12-step product walkthrough with screenshots |
 | [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md) | Working / mocked / not-implemented table and the acceptance checklist (Passed / Failed / Not implemented / Not verified) |
