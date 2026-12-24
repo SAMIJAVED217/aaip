@@ -108,6 +108,8 @@ gap does not prove a link, and AAIP never says who anyone is.
 9. Choose SIPP with **80** cars. Every plan is checked before it is shown as safe.
 10. Choose *Drones: city deliveries* with **100** drones. Watch the log: the first plans contain conflicts, and each repair
     round removes some until none are left. Then play it back; a red block is a no-fly zone while it is closed.
+11. Choose *Flying cars: reach, observe, return* and run it with SIPP, then with DTAPP-IICR. Compare *Mission time*: with
+    DTAPP-IICR each car moves on as soon as its own observation is done. Switch to *Flat map* to see what each camera sees.
 
 ## You are in command when you can answer these
 

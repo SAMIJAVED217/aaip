@@ -7,6 +7,8 @@ This is one of the uses that Araki et al. (ICRA 2017) suggest as future work. Th
 2. Sharing. In each round the cars take the posts that cost the least total travel time.
 3. Travel. Every trip (to the posts, to the next posts, home) is planned without collisions by the chosen planner.
    A trip starts when all cars have finished observing, so cars never move while their neighbours' plans change.
+   With "dtapp" there are no shared trips: each car's whole mission, stops included, is planned at once and conflicts
+   are repaired afterwards, so a car moves on as soon as its own observation is done.
 
 The trips are joined into one timed plan, and the independent checker examines that whole plan, batteries included.
 It is about watching places: the model has no people or vehicles to follow in it.
@@ -15,6 +17,7 @@ It is about watching places: the model has no people or vehicles to follow in it
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
@@ -25,6 +28,7 @@ from scipy.sparse import coo_array, vstack
 
 from app.swarm.grid import Grid
 from app.swarm.model import Plan, Problem
+from app.swarm.repair import Mission, plan_and_repair
 from app.swarm.solver import solve
 
 POST_GAP_M = 0.4  # cars parked at posts closer than this could block a street for the others
@@ -118,6 +122,58 @@ def choose_posts(posts: np.ndarray, sees: np.ndarray, count: int, limit_s: float
     return max(full, key=lambda c: int(sees[c].any(axis=0).sum()))
 
 
+def _share(p: Problem, here: list[tuple], spots: list[tuple]) -> list[int]:
+    """For each car, the number of the spot it takes, so that the travel times add up to the least."""
+    grid = Grid(replace(p, drones=[replace(d, start=a, goal=a) for d, a in zip(p.drones, here, strict=True)]))
+    time_to = np.array(
+        [[grid.times_from(grid.vertex(d.start), d)[grid.vertex(q)] for q in spots] for d in grid.p.drones]
+    )
+    return linear_sum_assignment(np.where(np.isfinite(time_to), time_to, 1e6))[1].tolist()
+
+
+def _whole_missions(out: Survey, posts: np.ndarray, sees: np.ndarray, chosen: list[int], rounds, dwell_s, tell) -> None:
+    """Every car's stops and way home as one trip; fills in the plan and the posts."""
+    p, began = out.problem, time.perf_counter()
+    grid = Grid(p)
+    stops: dict[str, list[int]] = {d.id: [] for d in p.drones}
+    here, left = [d.start for d in p.drones], list(chosen)
+    for _ in range(rounds):
+        spots = [(float(posts[i][0]), float(posts[i][1]), 0.0) for i in left]
+        pick = _share(p, here, spots)
+        for d, k in zip(p.drones, pick, strict=True):
+            stops[d.id].append(left[k])
+        here = [spots[k] for k in pick]
+        left = [i for k, i in enumerate(left) if k not in pick]
+    tell("journeys", stops=rounds, cars=len(p.drones))
+    missions = []
+    for d in p.drones:
+        at = [grid.vertex((float(posts[i][0]), float(posts[i][1]), 0.0)) for i in stops[d.id]]
+        missions.append(Mission(d, [[(str(r), v, v) for r, v in enumerate(at, 1)]], dwell_s))
+    shared = time.perf_counter()
+    got = plan_and_repair(grid, missions, seed=p.seed, emit=tell)
+    out.plan.stats = {
+        "expanded": got.expanded,
+        "assign_s": shared - began,
+        "path_s": time.perf_counter() - shared,
+        "first": got.first,
+        "rounds": got.rounds,
+    }
+    if got.reason:
+        out.plan.reason = got.reason
+        return
+    for d in p.drones:
+        trip = got.trips[d.id]
+        out.plan.paths[d.id] = trip.path
+        for name, begin, end in trip.services:
+            i = stops[d.id][int(name) - 1]
+            x, y = map(float, posts[i])
+            out.posts.append(Post(d.id, int(name), x, y, begin, end, np.flatnonzero(sees[i]).tolist()))
+    out.plan.status = "solved"
+    ends = [v[-1][0] for v in out.plan.paths.values()]
+    out.plan.stats.update(makespan_s=max(ends), sum_of_costs_s=sum(ends))
+    out.coverage_pct = round(sees[chosen].any(axis=0).sum() / len(out.ground) * 100, 1)
+
+
 def survey(
     p: Problem,
     rounds: int = 1,
@@ -142,17 +198,16 @@ def survey(
 
     out = Survey(whole, Plan(p.name, method, "failed"), [tuple(q) for q in ground.tolist()], [], range_m, 0.0, 0.0)
     out.possible_pct = round(sees.any(axis=0).sum() / len(ground) * 100, 1)
+    if method == "dtapp":
+        _whole_missions(out, posts, sees, chosen, rounds, dwell_s, tell)
+        return out
     paths = {d.id: [(0.0, *d.start)] for d in p.drones}
     here, clock, left = home, 0.0, list(chosen)
     stats = {"expanded": 0, "assign_s": 0.0, "path_s": 0.0}
     for r in range(1, rounds + 2):
         if r <= rounds:
             spots = [(float(posts[i][0]), float(posts[i][1]), 0.0) for i in left]
-            grid = Grid(replace(p, drones=[replace(d, start=a, goal=a) for d, a in zip(p.drones, here, strict=True)]))
-            time_to = np.array(
-                [[grid.times_from(grid.vertex(d.start), d)[grid.vertex(q)] for q in spots] for d in grid.p.drones]
-            )
-            _, pick = linear_sum_assignment(np.where(np.isfinite(time_to), time_to, 1e6))
+            pick = _share(p, here, spots)
             there = [spots[k] for k in pick]
             ids = [left[k] for k in pick]
             left = [i for i in left if i not in ids]

@@ -293,8 +293,12 @@ class LabRequest(BaseModel):
 
     @model_validator(mode="after")
     def _fits(self):
-        if (self.scenario == "city") != (self.method in ("dtapp", "pp")) and self.method != "independent":
-            raise ValueError("City deliveries need the DTAPP-IICR or priority planner, which only plan that mission")
+        if self.scenario == "city" and self.method in ("sipp", "ilp"):
+            raise ValueError("City deliveries need the DTAPP-IICR or the priority planner")
+        if self.scenario != "city" and self.method == "pp":
+            raise ValueError("The priority planner only plans city deliveries")
+        if self.scenario == "crossing" and self.method == "dtapp":
+            raise ValueError("DTAPP-IICR is not available for crossing paths")
         if self.scenario != "city" and self.drones > 80:
             raise ValueError("This mission has room for up to 80 vehicles")
         if self.method == "ilp" and self.scenario not in ("busy", "town", "observe"):

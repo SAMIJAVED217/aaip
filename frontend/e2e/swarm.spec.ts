@@ -99,6 +99,33 @@ test("3D MAPF Solver compares planners and shows conflicts without coordination"
   await shot(page, "lab-compare");
 });
 
+for (const [scenario, hint] of [["busy", "one car per place"], ["town", "weighing time against energy"], ["site", "opposite order"], ["observe", "No car waits"]] as const) {
+  test(`3D MAPF Solver repairs conflicts: ${scenario}`, async ({ page }) => {
+    await login(page, "operator@harborline.demo");
+    await page.goto("/solver-lab");
+    await page.locator("#lab-scenario").selectOption(scenario);
+    await page.locator("#lab-method").selectOption("dtapp");
+    await expect(page.getByText(hint)).toBeVisible();
+    await page.getByRole("button", { name: "Run the solver" }).click();
+    await page.getByRole("button", { name: "Skip to result" }).click({ timeout: 10_000 }).catch(() => {});
+    await expect(page.getByText("checked: safe")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("solver-log")).toContainText("to repair");
+    await expect(page.getByText(/^\d+ in \d+ rounds$/)).toBeVisible();
+    await expect(page.getByTestId("lab-vehicle")).toHaveCount(6);
+    await shot(page, `scenery-3d-${scenario}`);
+    // the flat map shows the same place: scenery, observation posts and flown lanes
+    await page.getByRole("button", { name: "Flat map" }).click();
+    await expect(page.getByTestId("lab-scenery")).toBeVisible();
+    await expect(page.getByTestId("lab-post")).toHaveCount(scenario === "observe" ? 12 : 0);
+    await page.getByRole("slider", { name: "Time in the plan" }).press("End");
+    if (scenario === "site") expect(await page.getByTestId("lane-flown").count()).toBeGreaterThan(8);
+    if (scenario === "observe") {
+      await expect(page.getByTestId("observed")).toHaveText(/^(9\d|100)/);
+    }
+    await shot(page, `repair-${scenario}`);
+  });
+}
+
 test("viewers don't get the 3D MAPF Solver", async ({ page }) => {
   await login(page, "viewer@harborline.demo");
   await expect(page.getByRole("link", { name: "3D MAPF Solver" })).toHaveCount(0);
@@ -122,8 +149,15 @@ test("3D MAPF Solver plans and draws eighty flying cars", async ({ page }) => {
 test("3D MAPF Solver repairs the conflicts of a hundred delivery drones", async ({ page }) => {
   await login(page, "operator@harborline.demo");
   await page.goto("/solver-lab");
+  // every planner is listed; the ones that don't fit the mission are greyed out and say why
+  const planners = page.locator("#lab-method option");
+  await expect(planners).toHaveCount(5);
+  await expect(planners.and(page.locator(":enabled"))).toHaveCount(3);
+  await expect(planners.filter({ hasText: "Priority planning" })).toHaveText(/city deliveries only/);
   await page.locator("#lab-scenario").selectOption("city");
-  await expect(page.locator("#lab-method option")).toHaveCount(3); // only planners made for this mission
+  await expect(page.locator("#lab-method")).toHaveValue("dtapp");
+  await expect(planners.and(page.locator(":enabled"))).toHaveCount(3);
+  await expect(planners.filter({ hasText: "Priority planning" })).not.toHaveText(/only/);
   await page.locator("#lab-n").fill("100");
   await page.getByRole("button", { name: "Run the solver" }).click();
   await expect(page.getByTestId("lab-3d")).toBeVisible();

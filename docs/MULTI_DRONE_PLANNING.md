@@ -10,7 +10,11 @@ planners at work on test problems, including flying cars. The solver is in `back
   another person must approve it. Recomputing the routes or editing the mission removes it.
 - **3D MAPF Solver** (menu, for roles that can edit missions): choose a test problem and a planner, watch it work, play back the
   result at 1x to 30x, and compare runs in a table. Nothing is stored. The *3D view* shows Crazyflies that drive and fly,
-  their paths and waypoints; click a vehicle's button to follow it. *Flat map* shows the same plan from above.
+  their paths and waypoints; click a vehicle's button to follow it. *Flat map* shows the same place and plan from above.
+- **Scenery:** streets with crossings, lights and parking bays; a river where only flying helps; a solar field behind a sea
+  wall whose lanes are coloured once flown; guarded facilities with camera posts and the ground each camera sees. Roads,
+  buildings, closed areas, lanes and posts come from the problem and the plan. The rest is decoration that the planners do
+  not know about: traffic lights, for example, control nothing.
 - **City deliveries** (mission *Drones: city deliveries*): up to 100 drones of three sizes fly from three hubs to customers
   and back, with 0 to 4 no-fly zones that open and close. See [below](#city-deliveries-and-dtapp-iicr).
 - **Fleet size in the lab:** 1 to 80 vehicles for the other missions. The towns and sites grow with the fleet. The all-at-once ILP is limited to 8.
@@ -19,6 +23,10 @@ planners at work on test problems, including flying cars. The solver is in `back
 The solver often finishes in under a second, so its steps are shown more slowly. The log gives the real times.
 
 ![One flying car followed in the 3D view](screenshots/16-solver-lab-flying-car.png)
+
+![Observation mission: guarded facilities, camera posts and the ground already observed](screenshots/20-observation-mission.png)
+
+![Survey site on the flat map, with the flown lanes coloured](screenshots/19-survey-site-map.png)
 
 ## Run it
 
@@ -278,12 +286,55 @@ Use fewer workers than your computer has cores.
 
 Above 10 vehicles the lab takes the first order that works, so these plans are safe but not the cheapest.
 
+## DTAPP-IICR in the other missions
+
+The repair idea is not tied to deliveries, so `repair.py` applies it to the other missions with a search of its own: SIPP
+where coming too close has a price instead of being forbidden. Each mission is treated in its own way:
+
+| Mission | What one trip is | Rule for conflicts |
+|---|---|---|
+| Busy crossroads | From start to goal; a car may drive, wait or fly, weighing time against energy | One car per place and clock step, the same as for SIPP and the ILP |
+| Cross the town | The same, with parts of the town joined only by air | Distance, with room for timing errors |
+| Survey a site | The lanes are shared out first; a repair may also fly a drone's lanes in the opposite order | Distance |
+| Reach, observe, return | A car's whole mission: every stop of 5 s and the way home. No car waits for the team between rounds | Distance |
+
+Measured on 24 December 2026: 10 layouts per row, one core per run, 8 runs side by side, 60 s limit. All 120 DTAPP-IICR
+plans and all 120 SIPP plans passed the independent check. Differences are means against SIPP on the same layouts; minus is
+better. The cost combines time and energy (80% energy).
+
+| Mission | Vehicles | Conflicts repaired | Cost | Total time | Energy | Planning time, DTAPP-IICR / SIPP |
+|---|---|---|---|---|---|---|
+| Busy crossroads | 4 | 0 to 4 | +2.6% | +3.1% | +1.6% | 0.02 / 0.02 s |
+| Busy crossroads | 20 | 15 to 33 | -0.4% | -0.2% | -0.6% | 0.1 / 0.1 s |
+| Busy crossroads | 80 | 137 to 186 | +0.3% | +1.9% | -3.0% | 2.5 / 0.8 s |
+| Cross the town | 4 | 0 to 3 | +0.5% | +1.1% | +0.2% | 0.03 / 0.1 s |
+| Cross the town | 20 | 5 to 21 | -1.2% | +0.1% | -2.4% | 0.3 / 0.3 s |
+| Cross the town | 80 | 73 to 115 | +0.4% | -0.2% | +0.8% | 5.4 / 5.3 s |
+| Survey a site | 4 | 3 to 6 | | -0.5% | -0.7% | 2.1 / 3.2 s |
+| Survey a site | 20 | 14 to 27 | | -0.5% | -0.1% | 1.5 / 0.8 s |
+| Survey a site | 80 | 35 to 55 | | -0.4% | -0.3% | 3.6 / 2.3 s |
+| Reach, observe (2 rounds), return | 4 | 0 to 3 | -6.4% | -14.5% | +0.3% | 0.1 / 0.3 s |
+| Reach, observe (2 rounds), return | 20 | 5 to 19 | -11.0% | -30.4% | +2.7% | 6.2 / 5.9 s |
+| Reach, observe (2 rounds), return | 80 | 78 to 104 | -13.1% | -37.7% | +2.0% | 16.5 / 13.5 s |
+
+- **Where it helps:** reach, observe, return. Most of that gain comes from planning whole missions, so that cars no longer
+  wait for each other between rounds, not from the repair alone. The mission itself ends 3% to 15% sooner.
+- **Where it does not:** at crossroads with 4 cars, plans cost 2.9% more than the ILP's proven optimum on average (at most
+  9.9%); SIPP, which tries several orders, 0.3% (at most 1.1%). In the town the ILP uses a coarser clock, so its costs
+  can't be compared directly.
+- **Large fleets:** above 10 vehicles the search leans towards the goal (`HURRY`), which is much faster but may take
+  slightly dearer paths.
+- **Not covered:** *Crossing paths* still uses SIPP only.
+
+Raw data: [all runs](study/repair-missions.csv). Repeat them with `python -m app.swarm.repair_study --out study.csv`.
+
 ## Order of work
 
 1. **Done:** solver, validator and tests, with a command-line benchmark.
 2. **Done:** mission planning for 2 to 6 drones, live solver view, playback and simulation.
 3. **Done:** flying cars, the paper's ILP, and observation missions, in the 3D MAPF Solver.
-   City deliveries with DTAPP-IICR were added on 24 December 2026; ECBS and CBS are next.
+   City deliveries with DTAPP-IICR were added on 24 December 2026, and the same method for the crossroads, town, survey and
+   observation missions; ECBS and CBS are next.
 4. **Done:** 3D view, fleets of up to 80 in the lab, and a repeated SIPP and ILP comparison in a busy town.
 5. Next: CBS + SIPP as an optimal method for more than 8 vehicles.
 

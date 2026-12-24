@@ -1,6 +1,6 @@
 // The 3D picture of a solver-lab run: a small town (or a survey site), the vehicles and their timed paths.
-// Positions and heights of vehicles, roads, buildings and paths come from the problem and the plan. Trees, ponds and the
-// look of the buildings are decoration; no building is drawn higher than the solver assumes.
+// Positions and heights of vehicles, roads, buildings and paths come from the problem and the plan. The rest
+// (see `scenery.ts`) is decoration; no building is drawn higher than the solver assumes.
 
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -9,6 +9,8 @@ import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { LabResult, Scene as Problem } from "@/components/domain/LabScene";
+import { buildProps, mesh, paint, part, windows } from "./labProps";
+import { flown, inside, lotsOf, type Pass, passes, sceneryOf } from "./scenery";
 import { pointAt, teamColor, tooClose, type TimedPoint } from "./team";
 
 const SIZE = 4.2; // towns are drawn in metres; survey sites are scaled down to this many units
@@ -16,27 +18,6 @@ const WHEEL = 0.017;
 
 type Craft = { tag: THREE.Object3D; heading: number; tilt: number; rotor: number; wheel: number };
 type Trail = { whole: Line2; line: Line2; times: number[] };
-
-const inRing = (x: number, y: number, ring: [number, number][]) => {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [a, b] = [ring[i], ring[j]];
-    if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
-  }
-  return inside;
-};
-/** The first ring of a polygon is its outline, the others are holes. */
-const inside = (x: number, y: number, polys: [number, number][][][]) => polys.some((p) => p.reduce((n, r) => n + (inRing(x, y, r) ? 1 : 0), 0) % 2 === 1);
-
-const paint = (color: string | number, rough = 0.85, metal = 0) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
-
-function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0, shadow = true) {
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set(x, y, z);
-  m.castShadow = shadow;
-  m.receiveShadow = true;
-  return m;
-}
 
 function label(text: string, color: string) {
   const c = document.createElement("canvas");
@@ -53,17 +34,6 @@ function label(text: string, color: string) {
   s.scale.setScalar(0.085);
   s.renderOrder = 10;
   return s;
-}
-
-/** Paints a shape in one colour, so that many shapes can be joined and drawn together. */
-function part(geo: THREE.BufferGeometry, color: string, move: (g: THREE.BufferGeometry) => void = () => {}) {
-  const g = geo.index ? geo.toNonIndexed() : geo;
-  move(g);
-  const c = new THREE.Color(color), n = g.attributes.position.count, rgb = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) rgb.set([c.r, c.g, c.b], i * 3);
-  g.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
-  g.deleteAttribute("uv");
-  return g;
 }
 
 const ARMS = [0, 1, 2, 3].map((k) => { const a = Math.PI / 4 + (k * Math.PI) / 2; return { a, x: Math.cos(a) * 0.046, z: Math.sin(a) * 0.046 }; });
@@ -141,37 +111,6 @@ class Fleet {
   }
 }
 
-function windows(wall: string) {
-  const c = document.createElement("canvas");
-  c.width = 64; c.height = 96;
-  const g = c.getContext("2d")!;
-  g.fillStyle = wall; g.fillRect(0, 0, 64, 96);
-  for (let y = 0; y < 5; y++) for (let x = 0; x < 4; x++) { g.fillStyle = (x * 7 + y * 3) % 5 < 2 ? "#ffe39a" : "#33475c"; g.fillRect(6 + x * 14, 8 + y * 18, 9, 11); }
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshStandardMaterial({ map, roughness: 0.8 });
-}
-
-function building(kind: number, w: number, d: number, h: number) {
-  const g = new THREE.Group();
-  if (kind % 3 === 0) { // tower
-    const top = paint("#8b929a");
-    const side = windows("#a7adb4");
-    g.add(new THREE.Mesh(new THREE.BoxGeometry(w * 0.7, h * 0.96, d * 0.7), [side, side, top, top, side, side]));
-    g.children[0].position.y = h * 0.48;
-    g.children[0].castShadow = true;
-    g.add(mesh(new THREE.BoxGeometry(w * 0.2, h * 0.04, d * 0.2), top, 0, h * 0.98, 0));
-  } else { // house with a pitched roof
-    const [ww, dd, wall] = [w * 0.78, d * 0.66, h * 0.5];
-    g.add(mesh(new THREE.BoxGeometry(ww, wall, dd), paint(kind % 3 === 1 ? "#efe0c2" : "#c9d3db"), 0, wall / 2, 0));
-    const s = new THREE.Shape([new THREE.Vector2(-dd * 0.6, 0), new THREE.Vector2(dd * 0.6, 0), new THREE.Vector2(0, h * 0.42)]);
-    const roof = mesh(new THREE.ExtrudeGeometry(s, { depth: ww * 1.1, bevelEnabled: false }), paint(kind % 3 === 1 ? "#a63f32" : "#7a4a34"), -ww * 0.55, wall, 0);
-    roof.rotation.y = Math.PI / 2;
-    g.add(roof, mesh(new THREE.BoxGeometry(ww * 0.16, wall * 0.6, 0.004), paint("#5a3a24"), 0, wall * 0.3, dd / 2));
-  }
-  return g;
-}
-
 export class LabStage {
   private renderer: THREE.WebGLRenderer;
   private camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.02, 60);
@@ -192,6 +131,8 @@ export class LabStage {
   private zones: { fill: THREE.MeshStandardMaterial; from: number; until: number }[] = [];
   private ground: THREE.InstancedMesh | null = null;
   private groundShown = "";
+  private strips: { mesh: THREE.InstancedMesh; passes: Pass[] } | null = null;
+  private beams: THREE.Object3D[] = [];
   private lineMats = new Set<LineMaterial>();
   private raf = 0;
   private last = performance.now();
@@ -299,7 +240,7 @@ export class LabStage {
   overview() {
     this.state.follow = this.followed = -1;
     this.controls.target.set(0, 0.05, 0.1 * this.extent);
-    this.camera.position.set(-1, 2.75, 3.75).multiplyScalar(this.extent > 1.2 ? this.extent * 0.9 : this.extent);
+    this.camera.position.set(-0.85, 2.5, 3.35).multiplyScalar(this.extent > 1.2 ? this.extent * 0.92 : this.extent);
     this.controls.maxDistance = 12 * Math.max(1, this.extent);
     this.controls.update();
   }
@@ -311,6 +252,8 @@ export class LabStage {
     this.trails = [];
     this.marks = [];
     this.ground = null;
+    this.strips = null;
+    this.beams = [];
     this.zones = [];
     const cars = p.drones.some((d) => d.drives);
     this.k = cars ? 1 : SIZE / Math.max(p.width, p.height);
@@ -318,14 +261,15 @@ export class LabStage {
     this.light();
     const rect = (m = 0): [number, number][][][] => [[[[-m, -m], [p.width + m, -m], [p.width + m, p.height + m], [-m, p.height + m]]]];
     this.fixed.add(this.flat(rect(p.cell_m * 0.6), paint("#4c3a2a"), -0.062, 0.05));
-    this.fixed.add(this.flat(rect(), paint(cars ? "#5fae4b" : "#5d7a4c"), -0.004));
+    this.fixed.add(this.flat(rect(), paint(cars ? "#5fae4b" : p.mission === "site" ? "#8d9a5f" : "#5d7a4c"), -0.004));
     const solid = p.obstacles.filter((o) => !o.air_only), closed = p.obstacles.filter((o) => o.air_only);
     for (const o of closed) this.fixed.add(this.flat(o.rings, paint("#d99a45"), -0.002));
     if (p.roads.length) this.roads(p);
     if (p.zones) this.city(p);
     else solid.forEach((o, i) => this.block(o, i, p));
     for (const l of Object.values(p.lanes)) this.fixed.add(this.line(l.map(([x, y]) => this.at(x, y, 0).setY(0.006)), "#e8edf2", 1.5, 0.55));
-    if (cars) this.scenery(p, solid.flatMap((o) => o.rings), closed.flatMap((o) => o.rings));
+    this.fixed.add(buildProps(sceneryOf(p), p.cell_m, this.k, p.width, p.height, (x, y) => this.at(x, y)));
+    if (cars) this.airspace(p, closed.flatMap((o) => o.rings));
     this.fleet = new Fleet(p.drones.map((_, i) => teamColor(i)), cars);
     this.fixed.add(this.fleet.group);
     this.crafts = p.drones.map((d, i) => {
@@ -367,81 +311,26 @@ export class LabStage {
 
   private roads(p: Problem) {
     this.fixed.add(this.flat(p.roads, paint("#34383e", 0.95), 0));
-    for (const ring of p.roads.flat()) this.fixed.add(this.line(ring.map(([x, y]) => this.at(x, y).setY(0.002)), "#dfe5ea", 1.6, 0.8));
-    // yellow dashes along the middle of streets that are one or two cells wide
-    const c = p.cell_m, n = Math.round(p.width / c), m = Math.round(p.height / c);
-    const map = Array.from({ length: n * m }, (_, q) => inside(((q % n) + 0.5) * c, (Math.floor(q / n) + 0.5) * c, p.roads));
-    const road = (i: number, j: number) => i >= 0 && j >= 0 && i < n && j < m && map[j * n + i];
-    const span = (i: number, j: number, di: number, dj: number) => {
-      let [a, b] = [0, 0];
-      while (road(i - (a + 1) * di, j - (a + 1) * dj)) a++;
-      while (road(i + (b + 1) * di, j + (b + 1) * dj)) b++;
-      return [a, b];
-    };
-    const dashes: [number, number, boolean][] = [];
-    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
-      if (!road(i, j)) continue;
-      for (const along of [true, false]) {
-        const [di, dj] = along ? [0, 1] : [1, 0];
-        const [a, b] = span(i, j, di, dj);
-        if (a !== 0 || b > 1) continue; // start of a narrow cross-section only
-        const same = [-1, 1].every((s) => { const [x, y] = [i + s * dj, j + s * di]; if (!road(x, y)) return false; const [e, f] = span(x, y, di, dj); return e === 0 && f === b; });
-        if (same) dashes.push([(i + 0.5 + (di * b) / 2) * c, (j + 0.5 + (dj * b) / 2) * c, along]);
-      }
-    }
-    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(c * this.k * 0.5, 0.002, 0.012), new THREE.MeshBasicMaterial({ color: "#f5cf2f" }), dashes.length);
-    const o = new THREE.Object3D();
-    dashes.forEach(([x, y, along], i) => { o.position.copy(this.at(x, y)).setY(0.002); o.rotation.y = along ? 0 : Math.PI / 2; o.updateMatrix(); inst.setMatrixAt(i, o.matrix); });
-    this.fixed.add(inst);
   }
 
+  /** The volume the solver treats as closed; the buildings on it come from the scenery. */
   private block(o: Problem["obstacles"][number], i: number, p: Problem) {
     const top = p.levels_m[p.levels_m.length - 1];
     if (o.top_m === null) {
       this.fixed.add(this.flat(o.rings, new THREE.MeshStandardMaterial({ color: "#f0605d", transparent: true, opacity: 0.32, depthWrite: false }), 0.001, top * this.k * 1.25));
       return;
     }
-    const pts = o.rings[0][0], xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
-    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const boxy = pts.every(([x, y]) => (x === x0 || x === x1) && (y === y0 || y === y1));
-    if (!boxy) { this.fixed.add(this.flat(o.rings, paint("#8b98a6"), 0, o.top_m * this.k)); return; }
-    this.fixed.add(this.flat(o.rings, paint("#7fb069"), 0.001, 0.006));
-    const lot = Math.max(2 * p.cell_m, Math.max(x1 - x0, y1 - y0) / 3), nx = Math.max(1, Math.round((x1 - x0) / lot)), ny = Math.max(1, Math.round((y1 - y0) / lot));
-    for (let a = 0; a < nx; a++) for (let b = 0; b < ny; b++) {
-      const house = building(i + a * 2 + b, ((x1 - x0) / nx) * this.k, ((y1 - y0) / ny) * this.k, o.top_m * this.k);
-      house.position.copy(this.at(x0 + ((a + 0.5) * (x1 - x0)) / nx, y0 + ((b + 0.5) * (y1 - y0)) / ny)).setY(0.007);
-      house.scale.y = 1 - 0.007 / (o.top_m * this.k);
-      this.fixed.add(house);
-    }
+    if (!lotsOf(o, i, p)) { this.fixed.add(this.flat(o.rings, paint("#8b98a6"), 0, o.top_m * this.k)); return; }
+    this.fixed.add(this.flat(o.rings, paint(p.mission === "observe" || p.mission === "site" ? "#a8a89c" : "#7fb069"), 0.001, 0.006));
   }
 
-  private scenery(p: Problem, blocks: [number, number][][][], closed: [number, number][][][]) {
-    const c = p.cell_m, free: [number, number][] = [], air: THREE.Vector3[] = [];
-    for (let x = c / 2; x < p.width; x += c) for (let y = c / 2; y < p.height; y += c) {
-      if (!inside(x, y, closed)) for (const z of p.levels_m) air.push(this.at(x, y, z));
-      if (!inside(x, y, blocks) && !inside(x, y, p.roads)) free.push([x, y]);
-    }
-    // places in the air that the planner may use, as in the paper's figures
-    const dots = new THREE.InstancedMesh(new THREE.BoxGeometry(0.011, 0.011, 0.011), new THREE.MeshBasicMaterial({ color: "#b8c4d2", transparent: true, opacity: 0.55 }), air.length);
+  /** Places in the air that the planner may use, as in the paper's figures. */
+  private airspace(p: Problem, closed: [number, number][][][]) {
+    const c = p.cell_m, air: THREE.Vector3[] = [];
+    for (let x = c / 2; x < p.width; x += c) for (let y = c / 2; y < p.height; y += c) if (!inside(x, y, closed)) for (const z of p.levels_m) air.push(this.at(x, y, z));
+    const dots = new THREE.InstancedMesh(new THREE.BoxGeometry(0.009, 0.009, 0.009), new THREE.MeshBasicMaterial({ color: "#b8c4d2", transparent: true, opacity: 0.35 }), air.length);
     air.forEach((q, i) => dots.setMatrixAt(i, new THREE.Matrix4().setPosition(q)));
     this.fixed.add(dots);
-    const key = (x: number, y: number) => `${Math.round(x / c - 0.5)},${Math.round(y / c - 0.5)}`, open = new Set(free.map(([x, y]) => key(x, y)));
-    const clear = ([x, y]: [number, number]) => [-1, 0, 1].every((a) => [-1, 0, 1].every((b) => open.has(key(x + a * c, y + b * c))));
-    const ponds: [number, number][] = [];
-    for (const q of free) if (ponds.length < 3 * Math.max(1, Math.round(this.extent)) && clear(q) && ponds.every((o) => Math.hypot(o[0] - q[0], o[1] - q[1]) > 4 * c)) ponds.push(q);
-    for (const [x, y] of ponds) {
-      const s = new THREE.Shape();
-      for (let a = 0; a <= 40; a++) { const u = (a / 40) * Math.PI * 2, r = 0.13 * (1 + 0.18 * Math.sin(2 * u + 1) + 0.1 * Math.sin(3 * u)); if (a) s.lineTo(Math.cos(u) * r, Math.sin(u) * r); else s.moveTo(r, 0); }
-      const pond = mesh(new THREE.ShapeGeometry(s), paint("#2f6fb5", 0.15, 0.2), 0, 0, 0, false);
-      pond.rotation.x = -Math.PI / 2;
-      pond.position.copy(this.at(x, y)).setY(0.003);
-      this.fixed.add(pond);
-    }
-    const spots = free.filter(([x, y], i) => (i * 37) % 7 === 0 && ponds.every((q) => Math.hypot(q[0] - x, q[1] - y) > 2 * c));
-    const leaf = new THREE.InstancedMesh(new THREE.ConeGeometry(0.032, 0.095, 9), paint("#2f7d3b"), spots.length), trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.006, 0.008, 0.03, 6), paint("#6b4a2b"), spots.length);
-    leaf.castShadow = trunk.castShadow = true;
-    spots.forEach(([x, y], i) => { const v = this.at(x, y); leaf.setMatrixAt(i, new THREE.Matrix4().setPosition(v.x, 0.073, v.z)); trunk.setMatrixAt(i, new THREE.Matrix4().setPosition(v.x, 0.015, v.z)); });
-    this.fixed.add(leaf, trunk);
   }
 
   /** Places a path passes, cell by cell, with a small sideways shift so that paths on one street stay visible. */
@@ -467,6 +356,8 @@ export class LabStage {
     this.trails = [];
     this.marks = [];
     this.ground = null;
+    this.strips = null;
+    this.beams = [];
     this.groundShown = "";
     if (!r) return;
     this.forget();
@@ -498,8 +389,49 @@ export class LabStage {
       this.ground.count = 0;
       this.ground.frustumCulled = false;
       this.plan.add(this.ground);
+      this.posts(r.observe);
+    }
+    const lanes = passes(this.problem, r);
+    if (lanes.length) {
+      const strips = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.002, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false }), lanes.length);
+      lanes.forEach((q, i) => strips.setColorAt(i, new THREE.Color(teamColor(q.drone))));
+      strips.frustumCulled = false;
+      this.plan.add(strips);
+      this.strips = { mesh: strips, passes: lanes };
     }
     this.shownT = 0;
+  }
+
+  /** A ring and a camera sign on the road where a car will stop to observe. */
+  private posts(o: NonNullable<LabResult["observe"]>) {
+    const ring = new THREE.InstancedMesh(new THREE.TorusGeometry(0.056, 0.005, 6, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial(), o.posts.length);
+    const sign = new THREE.InstancedMesh(mergeGeometries([
+      part(new THREE.BoxGeometry(0.042, 0.002, 0.026), "#ffffff"), part(new THREE.BoxGeometry(0.014, 0.002, 0.008), "#ffffff", (g) => { g.translate(0, 0, -0.016); }),
+      part(new THREE.CylinderGeometry(0.009, 0.009, 0.003, 16), "#1b2430", (g) => { g.translate(0, 0.0005, 0); }),
+    ]), new THREE.MeshBasicMaterial({ vertexColors: true }), o.posts.length);
+    o.posts.forEach((q, i) => {
+      const v = this.at(q.x, q.y);
+      ring.setMatrixAt(i, new THREE.Matrix4().setPosition(v.x, 0.006, v.z));
+      ring.setColorAt(i, new THREE.Color(teamColor(this.index(q.drone))));
+      sign.setMatrixAt(i, new THREE.Matrix4().setPosition(v.x, 0.0045, v.z));
+    });
+    ring.frustumCulled = sign.frustumCulled = false;
+    this.plan.add(ring, sign);
+  }
+
+  private index(id: string) {
+    return Math.max(0, this.problem!.drones.findIndex((d) => d.id === id));
+  }
+
+  /** Colours the part of every survey lane that has been flown. */
+  private lanes(t: number) {
+    const { mesh: m, passes: all } = this.strips!, wide = 2.6 * this.problem!.cell_m * this.k;
+    all.forEach((q, i) => {
+      const u = flown(q, t), a = this.at(...q.from), b = this.at(...q.to), e = a.clone().lerp(b, u), long = a.distanceTo(e);
+      const mid = a.clone().add(e).multiplyScalar(0.5), turn = Math.atan2(-(b.z - a.z), b.x - a.x);
+      m.setMatrixAt(i, u > 0 ? new THREE.Matrix4().makeRotationY(turn).scale(new THREE.Vector3(long, 1, wide)).setPosition(mid.x, 0.03, mid.z) : new THREE.Matrix4().makeScale(0, 0, 0));
+    });
+    m.instanceMatrix.needsUpdate = true;
   }
 
   private forget() {
@@ -513,7 +445,7 @@ export class LabStage {
     this.clear(this.search);
     // lines are costly to build, so keep those that are still part of the picture
     for (const [id, old] of this.tried) if (paths.get(id) !== old.path) { this.clear(old.group); this.attempt.remove(old.group); this.tried.delete(id); }
-    const index = (id: string) => Math.max(0, this.problem!.drones.findIndex((d) => d.id === id));
+    const index = (id: string) => this.index(id);
     if (seen.length) {
       const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.014, 8, 6), new THREE.MeshBasicMaterial({ color: active ? teamColor(index(active)) : "#dfe5ea", transparent: true, opacity: 0.7 }), seen.length);
       seen.forEach((q, i) => dots.setMatrixAt(i, new THREE.Matrix4().setPosition(this.at(q[0], q[1], q[2] ?? 0).add(new THREE.Vector3(0, 0.02, 0)))));
@@ -581,6 +513,8 @@ export class LabStage {
     });
     this.marks.forEach((m) => { m.visible = !alone; });
     if (r?.observe) this.observed(r.observe, t);
+    if (this.strips) this.lanes(t);
+    this.beams.forEach((b) => { b.rotation.y = t * 1.6; });
     this.track(now.map((q) => this.at(q.a, q.b, q.z)));
     this.controls.update();
     this.renderer.render(this.world, this.camera);
@@ -596,15 +530,20 @@ export class LabStage {
     this.ground.count = cells.length;
     this.ground.instanceMatrix.needsUpdate = true;
     this.clear(this.watch);
+    this.beams = [];
+    const size = o.cell_m * this.k;
     for (const s of live) {
-      const color = teamColor(Math.max(0, this.problem!.drones.findIndex((d) => d.id === s.drone))), rad = o.range_m * this.k;
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(rad, 36, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }));
-      const edge = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.005, 6, 60), new THREE.MeshBasicMaterial({ color }));
-      edge.rotation.x = Math.PI / 2;
-      const both = new THREE.Group();
-      both.add(dome, edge);
-      both.position.copy(this.at(s.x, s.y)).setY(0.01);
-      this.watch.add(both);
+      // the ground this camera really sees: buildings hide what is behind them
+      const color = teamColor(this.index(s.drone)), rad = o.range_m * this.k, v = this.at(s.x, s.y);
+      const tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(size * 0.86, 0.002, size * 0.86), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false }), s.sees.length);
+      s.sees.forEach((n, i) => { const q = this.at(...o.ground[n]); tiles.setMatrixAt(i, new THREE.Matrix4().setPosition(q.x, 0.012, q.z)); });
+      tiles.frustumCulled = false;
+      const edge = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.004, 6, 60).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color }));
+      const beam = new THREE.Mesh(new THREE.CircleGeometry(rad, 16, -0.35, 0.7).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }));
+      edge.position.set(v.x, 0.014, v.z);
+      beam.position.set(v.x, 0.016, v.z);
+      this.beams.push(beam);
+      this.watch.add(tiles, edge, beam);
     }
   }
 

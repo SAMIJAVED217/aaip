@@ -140,6 +140,7 @@ def run_city(body: LabRequest, emit: Callable[[dict], None]) -> dict:
             "first_conflicts": plan.stats.get("first"),
             "repair_rounds": plan.stats.get("rounds", 0),
         },
+        "repair": None,
         "drones": out,
         "check": {"ok": rep.ok, "conflicts": rep.conflicts, "min_separation_m": rep.min_gap_m},
         "states": plan.stats["states"],
@@ -159,10 +160,12 @@ def run_lab(body: LabRequest, emit: Callable[[dict], None]) -> dict:
     def forward(kind: str, **d) -> None:
         if kind in ("searched", "considered"):
             seen = d["seen"]
-            d["states"] = len(seen)
+            d.setdefault("states", len(seen))
             d["seen"] = [[round(x, 3) for x in q] for q in seen[:: max(1, len(seen) // most)]]
         if d.get("path"):
             d["path"] = [[round(x, 3) for x in w] for w in d["path"]]
+        if "paths" in d:
+            d["paths"] = {k: [[round(x, 3) for x in w] for w in v] for k, v in d["paths"].items()}
         emit({"kind": kind, **d})
 
     # a finer clock wastes less time to rounding, but only small teams can be solved that way
@@ -178,11 +181,11 @@ def run_lab(body: LabRequest, emit: Callable[[dict], None]) -> dict:
             p = getattr(scenarios, body.scenario)(n, seed)
         found = None
         if body.scenario == "observe":
-            emit({"kind": "scene", "scene": scene(p)})
+            emit({"kind": "scene", "scene": {**scene(p), "mission": body.scenario}})
             found = survey(p, body.rounds, **options)
             p, plan = found.problem, found.plan
         else:
-            emit({"kind": "scene", "scene": scene(p)})
+            emit({"kind": "scene", "scene": {**scene(p), "mission": body.scenario}})
             # large fleets: the first safe order is enough, and lanes are shared in equal blocks, not by the ILP
             options.update(orders=12 if many else 4, first=many, assignment="split" if many else "ilp")
             options.update(flow_finer=2 if n <= 5 else 1, rule="places" if busy else "distance")
@@ -224,6 +227,9 @@ def run_lab(body: LabRequest, emit: Callable[[dict], None]) -> dict:
             "coverage_pct": found.coverage_pct,
         }
         if found
+        else None,
+        "repair": {"first_conflicts": plan.stats["first"], "rounds": plan.stats["rounds"]}
+        if body.method == "dtapp"
         else None,
         "drones": out,
         # a comparison run without coordination is shown on purpose with its conflicts

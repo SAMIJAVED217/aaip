@@ -12,7 +12,7 @@ export const TEAM_COLORS = ["#22d3ee", "#f5b544", "#a78bfa", "#34d399", "#f472b6
 export const teamColor = (i: number) => (i < TEAM_COLORS.length ? TEAM_COLORS[i] : `hsl(${Math.round((i * 137.5) % 360)}, ${i % 2 ? 85 : 65}%, ${[62, 50, 74][i % 3]}%)`);
 
 export type SolverEvent = {
-  kind: "scene" | "grid" | "assigned" | "posts" | "trip" | "order" | "searched" | "order_done" | "order_failed" | "considered" | "bound" | "ilp" | "repair" | "checked";
+  kind: "scene" | "grid" | "assigned" | "posts" | "journeys" | "trip" | "order" | "searched" | "order_done" | "order_failed" | "considered" | "bound" | "ilp" | "repair" | "checked";
   at_s: number;
   [key: string]: unknown;
 };
@@ -98,6 +98,7 @@ export function describeEvent(e: SolverEvent): string | null {
     case "grid": return `Built the 3D grid: ${n("vertices").toLocaleString("en")} places`;
     case "posts": return `ILP chose ${(e.posts as unknown[]).length} observation posts`;
     case "trip": return e.home ? `Trip ${n("number")} of ${n("trips")}: everyone goes home` : `Trip ${n("number")} of ${n("trips")}: to the observation posts`;
+    case "journeys": return `Shared the posts: each of ${n("cars")} cars gets one trip with ${n("stops")} ${n("stops") === 1 ? "stop" : "stops"} and the way home`;
     case "assigned": {
       const lanes = Object.values(e.assignment as Record<string, string[]>).reduce((s, v) => s + v.length, 0);
       return lanes ? `ILP shared ${lanes} survey lanes among the drones` : null;

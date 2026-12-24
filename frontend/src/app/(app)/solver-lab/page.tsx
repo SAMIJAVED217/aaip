@@ -32,7 +32,23 @@ type Run = { setup: Setup; result: LabResult };
 /** The ILP decides every move of every car at once, so its size explodes; the other planners go one vehicle at a time. */
 const limit = (s: Setup) => (s.method === "ilp" ? 8 : s.scenario === "city" ? 100 : 80);
 const methodsFor = (s: Setup["scenario"]): Setup["method"][] =>
-  s === "city" ? ["dtapp", "pp", "independent"] : s === "observe" ? ["sipp", "ilp"] : s === "busy" || s === "town" ? ["sipp", "ilp", "independent"] : ["sipp", "independent"];
+  s === "city" ? ["dtapp", "pp", "independent"] : s === "observe" ? ["sipp", "ilp", "dtapp"] : s === "busy" || s === "town" ? ["sipp", "ilp", "dtapp", "independent"] : s === "site" ? ["sipp", "dtapp", "independent"] : ["sipp", "independent"];
+/** What the repair works on differs per mission. */
+const REPAIRS: Partial<Record<Setup["scenario"], string>> = {
+  busy: "Plans every car alone, then replans small groups that meet. A car may drive, wait or fly; one car per place, as for the ILP.",
+  town: "Plans every car alone, then replans small groups that meet, weighing time against energy.",
+  site: "Shares the lanes first, then replans drones that meet. A drone may also fly its lanes in the opposite order.",
+  observe: "Plans each car's whole mission in one go: every stop and the way home. No car waits for the whole team.",
+  city: "Plans every round trip alone, then replans small groups that meet.",
+};
+/** Shown beside a planner that the chosen mission can't use. */
+const NEEDS: Record<Setup["method"], string> = {
+  sipp: "not for city deliveries",
+  ilp: "flying-car missions only",
+  dtapp: "not for crossing paths",
+  pp: "city deliveries only",
+  independent: "not for reach, observe, return",
+};
 /** Toy cars use fractions of a watt-hour, delivery drones hundreds. */
 const energy = (wh: number) => `${wh.toFixed(wh >= 100 ? 0 : 3)} Wh`;
 
@@ -76,9 +92,12 @@ export default function SolverLabPage() {
                 {Object.entries(SCENARIOS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
               </Select>
             </Field>
-            <Field label="Planner" htmlFor="lab-method">
+            <Field label="Planner" htmlFor="lab-method" hint={(setup.method === "dtapp" && REPAIRS[setup.scenario]) || "Greyed-out planners need a different mission"}>
               <Select id="lab-method" value={setup.method} onChange={(e) => set({ method: e.target.value as Setup["method"] })}>
-                {methodsFor(setup.scenario).map((k) => <option key={k} value={k}>{METHODS[k]}</option>)}
+                {(Object.keys(METHODS) as Setup["method"][]).map((k) => {
+                  const fits = methodsFor(setup.scenario).includes(k);
+                  return <option key={k} value={k} disabled={!fits}>{fits ? METHODS[k] : `${METHODS[k]} (${NEEDS[k]})`}</option>;
+                })}
               </Select>
             </Field>
             <div className="grid grid-cols-2 gap-3">
@@ -130,6 +149,7 @@ export default function SolverLabPage() {
               ["Planning time", `${result.solve_s} s`],
               ...(result.city ? [["Time of all drones together", `${result.city.total_time_s.toFixed(0)} s`] as [string, string]] : []),
               ...(result.city && result.city.first_conflicts !== null ? [["Conflicts repaired", `${result.city.first_conflicts} in ${result.city.repair_rounds} rounds`] as [string, string]] : []),
+              ...(result.repair ? [["Conflicts repaired", `${result.repair.first_conflicts} in ${result.repair.rounds} rounds`] as [string, string]] : []),
               ["Closest approach", result.check.min_separation_m === null ? "—" : result.city ? `${Math.max(0, result.check.min_separation_m).toFixed(2)} m of free space between two drones` : `${result.check.min_separation_m.toFixed(2)} m sideways at a similar height`],
               ...(result.observe ? [["Ground observed", `${result.observe.coverage_pct}% from ${result.observe.posts.length} posts`] as [string, string]] : []),
               ...(result.proven_optimal != null ? [["Cheapest plan?", result.proven_optimal ? `Proven, with one car per place and clock steps of ${result.clock_step_s?.toFixed(2)} s` : "Not proven: the time limit was reached"] as [string, string]] : []),

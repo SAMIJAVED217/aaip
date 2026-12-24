@@ -77,7 +77,18 @@ class Reservations:
         """Times when a drone may hover at q."""
         if key in self._safe:
             return self._safe[key]
-        bad = []
+        out, t = [], 0.0
+        for a, b in merge([(a, b) for a, b, _ in self.unsafe_stays(q)]):
+            if a > t:
+                out.append((t, a))
+            t = max(t, b)
+        if t < FOREVER:
+            out.append((t, math.inf))
+        self._safe[key] = out
+        return out
+
+    def unsafe_stays(self, q: Vec) -> list[tuple[float, float, int]]:
+        """Times when hovering at q is too close to a reserved piece: (from, until, number of the piece)."""
         ids = self._close(q, q) if len(self.s) else ()
         if len(ids):
             c = (np.array(q) - self.a0[ids]) @ PLANES.T
@@ -89,22 +100,20 @@ class Reservations:
             t0 = np.maximum(np.where(~flat & (m < 0), cut, -np.inf).max(axis=1), self.s[ids])
             t1 = np.minimum(np.where(~flat & (m > 0), cut, np.inf).min(axis=1), self.e[ids])
             hit = (t0 <= t1) & ~(flat & (room < 0)).any(axis=1)
-            bad = [(a - EPS, b + EPS) for a, b in zip(t0[hit].tolist(), t1[hit].tolist(), strict=True)]
-        out, t = [], 0.0
-        for a, b in merge(bad):
-            if a > t:
-                out.append((t, a))
-            t = max(t, b)
-        if t < FOREVER:
-            out.append((t, math.inf))
-        self._safe[key] = out
-        return out
+            times = zip(t0[hit].tolist(), t1[hit].tolist(), ids[hit].tolist(), strict=True)
+            return [(a - EPS, b + EPS, k) for a, b, k in times]
+        return []
 
     def unsafe_departures(self, a: Vec, b: Vec, dur: float) -> list[tuple[float, float]]:
         """Departure times at which flying a -> b in `dur` seconds would come too close to a reserved path."""
         key = (a, b, dur)
         if key in self._moves:
             return self._moves[key]
+        self._moves[key] = out = merge([(lo, hi) for lo, hi, _ in self.unsafe_leaves(a, b, dur)])
+        return out
+
+    def unsafe_leaves(self, a: Vec, b: Vec, dur: float) -> list[tuple[float, float, int]]:
+        """The same for each reserved piece by itself: (from, until, number of the piece)."""
         out = []
         if len(self.s):
             ids = self._close(a, b)
@@ -116,8 +125,7 @@ class Reservations:
                 for i, k in enumerate(ids):
                     span = _project(c[i].tolist(), mf.tolist(), mt[i].tolist(), dur, float(self.s[k]), float(self.e[k]))
                     if span:
-                        out.append((span[0] - EPS, span[1] + EPS))
-        self._moves[key] = out = merge(out)
+                        out.append((span[0] - EPS, span[1] + EPS, int(k)))
         return out
 
     def depart(self, a: Vec, b: Vec, dur: float, t: float) -> float:

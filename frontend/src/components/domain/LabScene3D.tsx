@@ -52,7 +52,8 @@ export default function LabScene3D({ scene, result, t, playing, picture, onUnsup
       </div>
       <p className="px-1 pt-1.5 text-[11.5px] text-muted">
         Drag to turn, scroll to zoom, click a vehicle&apos;s button to follow it. Thick line = already travelled · thin line = still to come.{" "}
-        {cars ? "Grey dots = places where flying is allowed; orange ground = no flying above it. Trees, ponds and building styles are decoration." : scene.zones ? "Drones are drawn larger than life. Green = hubs · red blocks = no-fly zones, solid while closed, outlined while open · building windows are decoration." : "Drones are drawn larger than life. Red = closed areas."}
+        {cars ? "Grey dots = places where flying is allowed; orange ground = no flying above it. Trees, water, lamps, traffic lights and building styles are decoration." : scene.zones ? "Drones are drawn larger than life. Green = hubs · red blocks = no-fly zones, solid while closed, outlined while open · building windows are decoration." : "Drones are drawn larger than life. Red = closed at every height." + (scene.mission === "site" ? " Lanes are coloured once flown. Solar panels, tracks and the sea wall are decoration." : "")}
+        {result?.observe ? " Camera sign = observation post; coloured ground = what that camera sees now; green = already observed." : ""}
         {result && !result.check.ok ? " Red bubble = too close." : ""}
       </p>
     </div>

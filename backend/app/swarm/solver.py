@@ -14,10 +14,11 @@ from app.swarm.flow_ilp import plan_flow
 from app.swarm.flycar import Places, plan_cost, search_flycar
 from app.swarm.grid import Grid
 from app.swarm.model import Plan, Problem
+from app.swarm.repair import Mission, plan_and_repair
 from app.swarm.sipp import Reservations, search
 from app.swarm.validate import energy_wh
 
-METHODS = ("sipp", "astar", "independent", "ilp")
+METHODS = ("sipp", "astar", "independent", "ilp", "dtapp")
 
 
 def solve(
@@ -32,6 +33,7 @@ def solve(
     flow_finer: int = 1,
     rule: str = "distance",
     first: bool = False,
+    repair_limit_s: float = 60.0,
     emit: Callable[..., None] | None = None,
 ) -> Plan:
     """Plan every drone.
@@ -41,6 +43,8 @@ def solve(
     independent  each drone alone, ignoring the others (comparison; usually has conflicts)
 
     ilp          all flying cars at once as a time-expanded integer program (comparison; small teams)
+
+    dtapp        everyone alone first, then small groups are replanned until no conflict is left (`repair.py`)
 
     rule: "distance" keeps the required separation; "places" allows one vehicle per place and clock step, which is
     what the ILP always uses. flow_finer: ILP clock steps per shortest move, if the problem sets no clock.
@@ -104,6 +108,28 @@ def solve(
             orders_tried=0,
             orders_failed=0,
             expanded=0,
+            assign_s=assigned_at - began,
+            path_s=time.perf_counter() - assigned_at,
+        )
+        return plan
+
+    if method == "dtapp":
+        ways = {k: [v, [(m, b, a) for m, a, b in v[::-1]]] if v else [v] for k, v in legs.items()}
+        got = plan_and_repair(grid, [Mission(d, ways[d.id]) for d in p.drones], rule, p.seed, repair_limit_s, tell)
+        if got.reason:
+            plan.reason = got.reason
+        else:
+            plan.paths = {d.id: got.trips[d.id].path for d in p.drones}
+            plan.assignment = {d.id: [m for m, _, _ in got.trips[d.id].services] for d in p.drones}
+            plan.status = "partial" if plan.unassigned else "solved"
+            ends = [path[-1][0] for path in plan.paths.values()]
+            plan.stats.update(makespan_s=max(ends), sum_of_costs_s=sum(ends))
+        plan.stats.update(
+            version=SWARM_VERSION,
+            assignment=info,
+            first=got.first,
+            rounds=got.rounds,
+            expanded=got.expanded,
             assign_s=assigned_at - began,
             path_s=time.perf_counter() - assigned_at,
         )

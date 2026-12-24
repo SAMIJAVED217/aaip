@@ -174,3 +174,16 @@ def test_lab_plans_city_deliveries(operator):
     assert body["result"]["check"]["conflicts"] > 0
     for bad in ({"method": "sipp"}, {"method": "dtapp", "drones": 101}, {"method": "pp", "scenario": "town"}):
         assert operator.post("/api/solver-lab", json={**city, **bad}).status_code == 422
+
+
+@pytest.mark.parametrize("scenario,n", [("busy", 6), ("town", 30), ("site", 6), ("observe", 6), ("observe", 20)])
+def test_lab_repairs_conflicts_in_the_other_missions(operator, scenario, n):
+    lab = {"scenario": scenario, "drones": n, "seed": 1, "method": "dtapp"}
+    r = operator.post("/api/solver-lab", json=lab)
+    assert r.status_code == 202, r.text
+    body, events = _wait(operator, f"/api/solver-lab/{r.json()['id']}")
+    assert body["status"] == "done", body
+    res, steps = body["result"], [e for e in events if e["kind"] == "repair"]
+    assert res["check"]["ok"] and len(res["drones"]) == n
+    assert steps[0]["conflicts"] == res["repair"]["first_conflicts"] > 0 and steps[-1]["conflicts"] == 0
+    assert operator.post("/api/solver-lab", json={**lab, "scenario": "crossing"}).status_code == 422
